@@ -447,3 +447,56 @@ img.mini-photo{width:64px;height:48px;object-fit:cover;border-radius:7px;border:
 .plan-laser-head{background:var(--laser-bg)!important;color:var(--laser)!important;border-top:2px dashed var(--laser-line)}
 .plan-laser-head small{font-weight:500;text-transform:none;letter-spacing:0}
 /* v5 : fin */
+
+/* v6.1 : contraste titre hero (visible sur la capture réelle) */
+.hero h2{color:#fff}
+.hero .hero-sub{color:#cfe3ec}
+
+
+/* ---------- v7 : suivant MMI-demo-v2 (sidebar services, portail, listes déroulantes ouvriers) ---------- */
+.layout{display:flex;min-height:100vh}
+.content{flex:1;min-width:0;display:flex;flex-direction:column}
+.content main{flex:1;width:100%}
+.side-nav .nav-dot{width:9px;height:9px;border-radius:50%;flex:0 0 9px;margin:0 8px 0 2px;display:inline-block}
+.side-nav .nav-ico{width:20px;text-align:center;flex:0 0 20px}
+.side-user{display:flex;align-items:center;gap:8px;color:#dbe7ed;margin-bottom:10px}
+.side-user .avatar{background:var(--teal);color:#fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem;flex:0 0 34px}
+.side-user small{display:block;color:#7fa3b3}
+.side-theme{width:100%;background:transparent;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:7px 12px;font-weight:700;color:#fff;margin-bottom:8px;cursor:pointer}
+[data-theme="dark"] .side-theme{background:rgba(255,255,255,.06)}
+/* Portail des services */
+.portail-hero{border-radius:6px}
+.svc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+.svc-card{background:var(--card);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.svc-head{background:var(--navy);padding:14px 16px;min-height:76px;display:flex;align-items:flex-end}
+[data-theme="dark"] .svc-head{background:var(--navy2)}
+.svc-head h3{color:#fff!important;border-bottom:0!important;margin:0;padding:0;font-size:1.1rem;text-transform:none;letter-spacing:.01em}
+.svc-body{padding:14px 16px;display:flex;flex-direction:column;gap:12px;flex:1}
+.svc-body p{margin:0;color:var(--muted);font-size:.9rem}
+.svc-stats{display:flex;gap:8px}
+.svc-stats>div{flex:1;border:1px solid var(--line);border-radius:4px;padding:8px 10px}
+.svc-stats b{display:block;font-size:1.35rem;line-height:1.1;color:var(--ink)}
+.svc-stats b.bad{color:var(--bad)}
+.svc-stats span{font-size:.78rem;color:var(--muted)}
+.svc-open{margin-top:auto;align-self:flex-start;background:none;border:0;color:var(--teal);font-weight:700;padding:4px 0;cursor:pointer;font-size:.92rem}
+.svc-open:hover{text-decoration:underline}
+/* Listes déroulantes ouvriers (feuille OUVRIERS) */
+select.js-workers{width:100%;min-height:112px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--field);color:var(--ink);font:inherit}
+select.js-workers option{padding:6px 8px;border-radius:4px}
+select.js-workers option:checked{background:var(--teal);color:#fff}
+/* Aplat façon demo : angles peu arrondis, ombres sobres */
+.panel,.stat,.hero{border-radius:6px;box-shadow:none}
+.acard{border-radius:8px}
+@media (max-width:900px){
+  .layout{flex-direction:column}
+  .sidebar{width:100%!important;flex:none!important;height:auto!important;position:sticky;top:0;z-index:60;max-height:48vh;overflow-y:auto}
+  .side-nav{flex-direction:row;flex-wrap:wrap;align-items:center}
+  .side-nav button{flex:0 1 auto}
+  .side-label{flex:1 1 100%}
+  .side-foot{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .side-theme{width:auto;margin:0}
+  .side-logout{width:auto}
+  .topbar2{flex-wrap:wrap}
+  .global-search{order:3;flex:1 1 100%}
+}
+/* v7 : fin */
