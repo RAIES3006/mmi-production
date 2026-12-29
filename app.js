@@ -31,7 +31,8 @@ const state = {
   pages: { plan: 1, atelier: 1, search: 1, anom: 1 },
   planSelected: new Set(), planCell: null,
   photoCache: new Map(), photoInaccessible: new Set(),
-  settings: null, loadedAt: null
+  settings: null, loadedAt: null, workersDetail: null,
+  atelierView: (() => { try { return localStorage.getItem('mmiAtelierView') === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } })()
 };
 
 /* ---------------- Dates / semaines ---------------- */
@@ -87,6 +88,7 @@ function computeStatut(a) {
 const FIELD_CAMEL = {
   'Atelier': 'atelier', 'Priorité': 'priorite', 'Semaine début prévue': 'semDebut', 'Semaine fin prévue': 'semFin',
   'Soudure': 'soudure', 'Assembleurs': 'assembleurs', 'Soudeurs': 'soudeurs', 'Dressage': 'dressage',
+  'Soudure laser': 'laser', 'Semaine début laser': 'laserDebut', 'Semaine fin laser': 'laserFin', 'Statut laser': 'laserStatut',
   'Date début réelle': 'dateDebut', 'Date fin réelle': 'dateFin', 'Date de sortie atelier': 'dateSortie',
   'Qté fabriquée': 'qteFabriquee', 'Fabrication terminée': 'fabTerminee', 'Remarques': 'remarques'
 };
@@ -268,7 +270,7 @@ function demoArticle(o) {
   const base = Object.assign({
     id: '', bci: '', of: '', article: '', photoUrl: '', photoFileId: '', qte: '', couleur: '',
     dateExigee: '', dateExport: '', tole: 'Oui', atelier: '', priorite: '', semDebut: '', semFin: '',
-    soudure: '', assembleurs: '', soudeurs: '', dressage: '', dateDebut: '', dateFin: '', dateSortie: '',
+    soudure: '', assembleurs: '', soudeurs: '', dressage: '', laser: '', laserDebut: '', laserFin: '', laserStatut: '', dateDebut: '', dateFin: '', dateSortie: '',
     qteFabriquee: '', fabTerminee: '', remarques: '', historique: '', lastMod: ''
   }, o);
   base.statut = computeStatut(base);
@@ -289,7 +291,7 @@ function initDemo() {
     demoArticle({ id:'MMI-000003', bci:'26-01-001', of:'0004', article:'22-34411 Côté Gauche assemblé', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0003/view', photoFileId:'DEMO-PHOTO-0003', qte:37, couleur:'BRUT', dateExigee:'2026-02-03', dateExport:'', atelier:'Atelier A', semDebut:'2026-S51', semFin:'2026-S52', soudure:'En cours', assembleurs:'Tarek, Hamza', soudeurs:'Bechir', dressage:'Pas commencé', dateDebut:'2026-12-14', qteFabriquee:12, remarques:'Sortie partielle en cours', historique:'[14/12/2026] (Atelier A) Démarrage' }),
     demoArticle({ id:'MMI-000004', bci:'26-02-003', of:'0017', article:'23-32365 Ensemble traverse AR', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0004/view', photoFileId:'DEMO-PHOTO-0004', qte:20, couleur:'GALVA', dateExigee:'2026-12-20', atelier:'Atelier B', priorite:'Urgente', semDebut:'2026-S50', semFin:'2026-S51', soudure:'Bloqué', assembleurs:'Khaled', soudeurs:'Sahbi', dressage:'En cours', remarques:'[BLOCAGE] Manque de tôle ép. 5mm', historique:'[15/12/2026] (Atelier B) Blocage — Manque de tôle ép. 5mm' }),
     demoArticle({ id:'MMI-000005', bci:'26-03-002', of:'', article:'AF6226-101 Montant Zingué', photoUrl:'', qte:8, couleur:'ZING', dateExigee:'2027-01-15', tole:'Non', atelier:'', remarques:'' }),
-    demoArticle({ id:'MMI-000006', bci:'26-03-002', of:'0042', article:'AF6226-102 Plat pour porte', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0006/view', photoFileId:'DEMO-PHOTO-0006', qte:74, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'En cours', atelier:'Atelier C', priorite:'Normale', semDebut:'2027-S02', semFin:'2027-S03', soudure:'Pas commencé', dressage:'Pas commencé' }),
+    demoArticle({ id:'MMI-000006', bci:'26-03-002', of:'0042', article:'AF6226-102 Plat pour porte', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0006/view', photoFileId:'DEMO-PHOTO-0006', qte:74, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'En cours', atelier:'Cintrage et soudure laser', priorite:'Normale', semDebut:'2027-S02', semFin:'2027-S03', laser:'Oui', laserDebut:'2027-S02', laserFin:'2027-S03', laserStatut:'En cours', soudure:'Pas commencé', dressage:'Pas commencé' }),
     demoArticle({ id:'MMI-000007', bci:'26-04-001', of:'0043', article:'24-04195 Plat pour porte', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0007/view', photoFileId:'DEMO-PHOTO-0007', _demoPhotoFail:true, qte:'', couleur:'BRUT', dateExigee:'2026-11-30', atelier:'', semDebut:'2026-S49', semFin:'2026-S50', soudure:'Sans soudure', dressage:'Sans dressage' }),
     demoArticle({ id:'MMI-000008', bci:'26-18-005', of:'', article:'AF6226-382', photoUrl:'', qte:2, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'Oui', atelier:'' })
   ];
@@ -348,7 +350,8 @@ async function demoDispatch(action, payload) {
     (payload.ids || []).forEach(id => { const a = demoState.articles.find(x => x.id === id); if (a) { applyFieldsLocal(a, payload.fields || {}); n++; } });
     return { ok: true, count: n, missing: [] };
   }
-  if (action === 'getSettings') return { ok: true, ateliers: state.ateliers, workers: state.workers, codes: { admin: 'DEMO-ADMIN', visiteur: 'DEMO-VISITEUR', ateliers: { 'Atelier A': 'DEMO-A', 'Atelier B': 'DEMO-B', 'Atelier C': 'DEMO-C', 'Cintrage et soudure laser': 'DEMO-LASER' } } };
+  if (action === 'setupWorkersSheet') return { ok: true, created: false };
+  if (action === 'getSettings') return { ok: true, ateliers: state.ateliers, workers: state.workers, workersDetail: state.workersDetail, codes: { admin: 'DEMO-ADMIN', visiteur: 'DEMO-VISITEUR', ateliers: { 'Atelier A': 'DEMO-A', 'Atelier B': 'DEMO-B', 'Atelier C': 'DEMO-C', 'Cintrage et soudure laser': 'DEMO-LASER' } } };
   if (action === 'saveSettings') {
     if (payload.ateliers) state.ateliers = payload.ateliers;
     if (payload.workers) state.workers = payload.workers;
@@ -370,6 +373,7 @@ async function login(code) {
   state.profile = r.profile;
   if (r.ateliers) state.ateliers = r.ateliers;
   if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
+  if (r.workersDetail && Object.keys(r.workersDetail).length) state.workersDetail = r.workersDetail;
   localStorage.setItem('mmi_session', JSON.stringify({ code: state.code, profile: r.profile }));
   return r.profile;
 }
@@ -380,6 +384,7 @@ async function loadData(silent) {
     state.articles = (r.articles || []).filter(a => String(a.of || '').trim() !== '').map(a => { a.statut = a.statut || computeStatut(a); a.enRetard = isLate(a); return a; }); // v3 : sans N°OF = invisible/non compté
     if (r.ateliers) state.ateliers = r.ateliers;
     if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
+  if (r.workersDetail && Object.keys(r.workersDetail).length) state.workersDetail = r.workersDetail;
     state.loadedAt = r.serverTime || new Date().toISOString();
     $('#apiBanner').classList.add('hidden');
     // (Bandeau IMPORTRANGE supprimé à la demande de l'utilisateur)
@@ -551,6 +556,34 @@ function renderDashboard() {
 }
 
 /* ---------------- Planification (admin) ---------------- */
+const LASER_ATELIER = 'Cintrage et soudure laser';
+const LASER_STATUT_LIST = ['Pas commencé','En cours','En attente','Bloqué','Terminé','Sans objet'];
+function isLaserAtelier(v) { return normText(v) === normText(LASER_ATELIER); }
+function laserBadgeHTML(a) {
+  return (a && a.laser === 'Oui') ? '<span class="badge laser">🔆 Soudure laser · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '';
+}
+function syncPlanLaserBox(prefill) {
+  const box = $('#laserPlanBox'); if (!box) return;
+  const isL = isLaserAtelier($('#planAtelier') ? $('#planAtelier').value : '');
+  box.classList.toggle('hidden', !isL);
+  if (!isL) return;
+  const oui = $('#planLaserSelect').value === 'Oui';
+  $('#laserWeeksBox').classList.toggle('hidden', !oui);
+  if (prefill && oui) {
+    if (!$('#planLaserDebut').value) $('#planLaserDebut').value = $('#planSemDebut').value;
+    if (!$('#planLaserFin').value) $('#planLaserFin').value = $('#planSemFin').value;
+  }
+}
+function wirePlanLaser() {
+  const pa = $('#planAtelier'), pl = $('#planLaserSelect');
+  if (pa && !pa.dataset.laserWired) { pa.dataset.laserWired = '1'; pa.onchange = () => syncPlanLaserBox(true); }
+  if (pl && !pl.dataset.laserWired) { pl.dataset.laserWired = '1'; pl.onchange = () => syncPlanLaserBox(true); }
+  ['planSemDebut', 'planSemFin'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el && !el.dataset.laserWired) { el.dataset.laserWired = '1'; el.addEventListener('change', () => syncPlanLaserBox(false)); }
+  });
+  syncPlanLaserBox(false);
+}
 function planWarnings(list, fields) {
   const w = [];
   list.forEach(a => {
@@ -559,6 +592,10 @@ function planWarnings(list, fields) {
       const finWeek = weekInputToStored(fields.semFin);
       if (finWeek > weekOfArticle({ dateExigee: a.dateExigee })) w.push('« ' + (a.article || a.id) + ' » : semaine de fin prévue ' + finWeek + ' APRÈS sa date exigée (' + fmtFR(a.dateExigee) + ').');
     }
+    if (fields.laser === 'Oui' && fields.laserFin && a.dateExigee) {
+      const lf = weekInputToStored(fields.laserFin);
+      if (lf > weekOfArticle({ dateExigee: a.dateExigee })) w.push('« ' + (a.article || a.id) + ' » : soudure laser planifiée jusqu’en ' + lf + ', APRÈS sa date exigée (' + fmtFR(a.dateExigee) + ').');
+    }
   });
   return w;
 }
@@ -566,6 +603,7 @@ function renderPlanif() {
   if (state.profile.role !== 'admin') return;
   const sel = $('#planAtelier');
   sel.innerHTML = state.ateliers.map(a => '<option>' + esc(a) + '</option>').join('');
+  wirePlanLaser();
   const q = normText($('#planSearch').value || '');
   const toleF = $('#planToleFilter').value;
   let list = state.articles.filter(a => !a.atelier && (a.statut === 'Non planifié' || a.statut === ''));
@@ -578,7 +616,7 @@ function renderPlanif() {
     '<div class="tblwrap"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" id="planCheckAll" title="Tout cocher sur cette page"></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th></th></tr></thead><tbody>' +
     page.map(a =>
       '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + (a.id ? '' : ' disabled title="Sans N°OF : ligne exclue"') + ' aria-label="Sélectionner"></td>' +
-      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + '' + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
+      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + laserBadgeHTML(a) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
       '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : a.tole === 'En cours' ? '<span class="badge tole-encours">En cours</span>' : esc(a.tole || '—')) + '</td>' +
       '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>'
     ).join('') + (page.length ? '' : '<tr><td colspan="10" class="muted">Aucun article non planifié avec ces critères 🎉</td></tr>') + '</tbody></table></div>';
@@ -625,7 +663,7 @@ function renderPlanCell() {
   const list = state.articles.filter(a => a.atelier === atelier && weekOfArticle(a) === week);
   $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(atelier) + ' (' + list.length + ')</h4>' +
     (list.length ? '<div class="tblwrap" style="max-height:300px"><table class="tbl"><thead><tr><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Date exigée</th><th>Statut</th><th></th></tr></thead><tbody>' +
-      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
+      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + laserBadgeHTML(a) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
       '</tbody></table></div>' : '<p class="muted small">Cellule vide.</p>');
   observePhotos($('#planCellList'));
 }
@@ -633,8 +671,16 @@ async function assignSelected() {
   const ids = Array.from(state.planSelected).filter(Boolean);
   if (!ids.length) { toast('Sélectionnez au moins un article (avec N°OF) à affecter.', 'err', 5000); return; }
   const fields = { 'Atelier': $('#planAtelier').value, 'Semaine début prévue': weekInputToStored($('#planSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#planSemFin').value), 'Priorité': $('#planPriorite').value };
+  if (isLaserAtelier(fields['Atelier'])) {
+    const loui = $('#planLaserSelect') ? $('#planLaserSelect').value : 'Non';
+    fields['Soudure laser'] = loui;
+    if (loui === 'Oui') {
+      fields['Semaine début laser'] = weekInputToStored(($('#planLaserDebut') || {}).value || $('#planSemDebut').value);
+      fields['Semaine fin laser'] = weekInputToStored(($('#planLaserFin') || {}).value || $('#planSemFin').value);
+    } else { fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
+  } else { fields['Soudure laser'] = 'Non'; fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
   const list = state.articles.filter(a => ids.includes(a.id));
-  const warns = planWarnings(list, { semFin: $('#planSemFin').value });
+  const warns = planWarnings(list, { semFin: $('#planSemFin').value, laser: fields['Soudure laser'], laserFin: ($('#planLaserFin') || {}).value });
   const doAssign = async () => {
     try {
       const r = await apiCall('bulkAssign', { ids, fields });
@@ -658,9 +704,10 @@ function atelierTabOf(a) {
   if (st === 'Planifié') return 'todo';
   return 'todo';
 }
-function workersForAtelier(atelier) {
+function workersForAtelier(atelier, kind) {
   const out = [];
-  const mine = (state.workers && state.workers[atelier]) || [];
+  const det = state.workersDetail && state.workersDetail[kind === 'soudeurs' ? 'soudeurs' : 'assembleurs'];
+  const mine = (det && det[atelier] && det[atelier].length) ? det[atelier] : ((state.workers && state.workers[atelier]) || []);
   out.push(...mine.map(n => ({ name: n, groupe: atelier })));
   state.ateliers.forEach(at => { if (at !== atelier) out.push({ name: at, groupe: 'Intervenant (autre atelier)' }); });
   out.push({ name: 'TOLE', groupe: 'Intervenant' }, { name: 'LASER', groupe: 'Intervenant' });
@@ -668,7 +715,7 @@ function workersForAtelier(atelier) {
 }
 function chipsHTML(article, field, atelier) {
   const selected = new Set(splitNames(article[field]).map(x => normText(x)));
-  const list = workersForAtelier(atelier);
+  const list = workersForAtelier(atelier, field);
   return '<div class="chips" data-field="' + field + '">' + list.map(w =>
     '<button type="button" class="chip js-chip ' + (selected.has(normText(w.name)) ? 'on' : '') + '" data-name="' + esc(w.name) + '" title="' + esc(w.groupe) + '">' + esc(w.name) + '</button>'
   ).join('') + '</div>';
@@ -697,14 +744,58 @@ function renderAtelier() {
   const prioRank = p => ({ 'Urgente': 0, 'Haute': 1, 'Normale': 2, 'Basse': 3 }[p] ?? 2);
   const sort = ($('#atelierSort') || {}).value || 'exigee';
   list.sort((x, y) => sort === 'prio' ? prioRank(x.priorite) - prioRank(y.priorite) : sort === 'article' ? normText(x.article).localeCompare(normText(y.article)) : (x.dateExigee || '9999').localeCompare(y.dateExigee || '9999'));
-  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_CARDS));
+  const pageSize = state.atelierView === 'list' ? 25 : PAGE_CARDS;
+  const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   state.pages.atelier = Math.min(state.pages.atelier, totalPages);
-  const page = list.slice((state.pages.atelier - 1) * PAGE_CARDS, state.pages.atelier * PAGE_CARDS);
+  const page = list.slice((state.pages.atelier - 1) * pageSize, state.pages.atelier * pageSize);
   $('#atelierPageInfo').textContent = 'Page ' + state.pages.atelier + ' / ' + totalPages + ' · ' + list.length + ' article(s)';
-  $('#atelierCards').innerHTML = page.map(a => atelierCardHTML(a)).join('') ||
+  const gridBtn = $('#viewGridBtn'), listBtn = $('#viewListBtn');
+  if (gridBtn) { gridBtn.classList.toggle('active', state.atelierView !== 'list'); gridBtn.onclick = () => { state.atelierView = 'grid'; try { localStorage.setItem('mmiAtelierView', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (listBtn) { listBtn.classList.toggle('active', state.atelierView === 'list'); listBtn.onclick = () => { state.atelierView = 'list'; try { localStorage.setItem('mmiAtelierView', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  const cont = $('#atelierCards');
+  cont.className = state.atelierView === 'list' ? 'cards list-mode' : 'cards grid-mode';
+  cont.innerHTML = page.map(a => state.atelierView === 'list' ? atelierRowHTML(a) : atelierCardHTML(a)).join('') ||
     '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
   wireAtelierCards();
   observePhotos($('#atelierCards'));
+}
+function laserCardBlockHTML(a) {
+  return '<div class="laser-box laser-card"><div class="laser-title">🔆 Soudure laser</div>' +
+    '<label class="f">Soudure laser nécessaire ?</label><select class="js-laser"><option ' + (a.laser !== 'Oui' ? 'selected' : '') + '>Non</option><option ' + (a.laser === 'Oui' ? 'selected' : '') + '>Oui</option></select>' +
+    '<label class="f">Semaines laser prévues</label><div class="rowflex"><input type="week" class="js-laser-debut" value="' + esc(storedWeekToInput(a.laserDebut)) + '"><input type="week" class="js-laser-fin" value="' + esc(storedWeekToInput(a.laserFin)) + '"></div>' +
+    '<label class="f">Statut laser</label><select class="js-laser-statut">' + LASER_STATUT_LIST.map(s => '<option ' + (a.laserStatut === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>';
+}
+function atelierEditFieldsHTML(a) {
+  return (isLaserAtelier(state.atelierCourant) || a.laser ? laserCardBlockHTML(a) : '') +
+    '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
+    '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
+    '<label class="f">Assembleurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
+    '<label class="f">Soudeurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'soudeurs', state.atelierCourant) +
+    '<label class="f">Quantité fabriquée</label><input type="number" class="js-qtefab" min="0" step="1" value="' + esc(a.qteFabriquee != null && a.qteFabriquee !== '' ? a.qteFabriquee : '') + '" placeholder="Sortie partielle possible">' +
+    '<label class="f">Remarques</label><textarea class="js-remarques" placeholder="Remarques de l&#39;atelier…">' + esc(a.remarques || '') + '</textarea>' +
+    (a.dateDebut || a.dateFin || a.dateSortie ? '<p class="small muted">Début : ' + fmtFR(a.dateDebut) + ' · Fin : ' + fmtFR(a.dateFin) + ' · Sortie : ' + fmtFR(a.dateSortie) + '</p>' : '') +
+    '<div class="actions">' +
+      '<button class="btn ok big js-start">▶ Démarrer</button>' +
+      '<button class="btn warn big js-block">⛔ Bloquer</button>' +
+      '<button class="btn primary big js-finish">✅ Terminer</button>' +
+      '<button class="btn big js-out">🚪 Sortie atelier</button>' +
+      '<button class="btn big js-save full primary">💾 Enregistrer la saisie</button>' +
+    '</div>';
+}
+function atelierRowHTML(a) {
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  const photoBlock = fid || a.photoUrl
+    ? '<img class="js-photo" data-sz="300" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo ' + esc(a.article) + '">'
+    : '<div class="ph-empty">📷<br><b>Sans photo</b></div>';
+  return '<article class="acard row-card" data-card="' + esc(a.id) + '">' +
+    '<div class="ph row-ph">' + photoBlock + '</div>' +
+    '<div class="body row-body"><h4>' + esc(a.article || '(article sans désignation)') + ' ' + statutBadge(a) +
+      (normText(a.tole) === 'non' ? ' <span class="badge tole-non">⚠ Sans tôle</span>' : '') + laserBadgeHTML(a) + '</h4>' +
+    '<div class="row-meta"><span><b>BCI</b> ' + esc(a.bci) + '</span><span><b>N°OF</b> ' + esc(a.of || '—') + '</span><span><b>Qté</b> ' + esc(a.qte) + '</span><span><b>Couleur</b> ' + esc(a.couleur || '—') + '</span><span><b>Date exigée</b> ' + fmtFR(a.dateExigee) + '</span><span><b>Semaines</b> ' + esc(a.semDebut || '—') + ' → ' + esc(a.semFin || '—') + '</span><span><b>Tôle</b> ' + esc(a.tole || '—') + '</span>' + (a.laser === 'Oui' ? '<span><b>Laser</b> ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '') + '</div>' +
+    alertChips(a) +
+    '<details class="row-edit"><summary>✎ Saisie atelier — soudure, dressage, ouvriers, quantités</summary>' +
+    atelierEditFieldsHTML(a) +
+    '</details></div></article>';
 }
 function atelierCardHTML(a) {
   const q = parseFloat(a.qte), qf = parseFloat(a.qteFabriquee);
@@ -722,8 +813,9 @@ function atelierCardHTML(a) {
     '<dt>Quantité</dt><dd>' + esc(a.qte) + (a.qteFabriquee !== '' && a.qteFabriquee != null ? ' · fabriquée : ' + esc(a.qteFabriquee) : '') + '</dd>' +
     '<dt>Couleur</dt><dd>' + esc(a.couleur || '—') + '</dd><dt>Date exigée</dt><dd>' + fmtFR(a.dateExigee) + '</dd>' +
     '<dt>Semaines prévues</dt><dd>' + esc(a.semDebut || '—') + ' → ' + esc(a.semFin || '—') + '</dd>' +
-    '<dt>Tôle</dt><dd>' + esc(a.tole || '—') + '</dd><dt>Priorité</dt><dd>' + esc(a.priorite || '—') + '</dd></dl>' +
+    '<dt>Tôle</dt><dd>' + esc(a.tole || '—') + '</dd><dt>Priorité</dt><dd>' + esc(a.priorite || '—') + '</dd>' + (a.laser ? '<dt>Soudure laser</dt><dd>' + esc(a.laser) + (a.laser === 'Oui' ? ' · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + (a.laserStatut ? ' · ' + esc(a.laserStatut) : '') : '') + '</dd>' : '') + '</dl>' +
     (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div><div class="small muted">' + pct + ' % fabriqué</div>' : '') +
+    (isLaserAtelier(state.atelierCourant) || a.laser ? laserCardBlockHTML(a) : '') +
     '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Assembleurs (plusieurs possibles)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
@@ -741,13 +833,22 @@ function atelierCardHTML(a) {
 }
 function readCardFields(card) {
   const names = field => Array.from(card.querySelectorAll('.chips[data-field="' + field + '"] .chip.on')).map(c => c.dataset.name).join(', ');
-  return {
+  const f = {
     'Soudure': card.querySelector('.js-soudure').value,
     'Dressage': card.querySelector('.js-dressage').value,
     'Assembleurs': names('assembleurs'), 'Soudeurs': names('soudeurs'),
     'Qté fabriquée': card.querySelector('.js-qtefab').value === '' ? '' : Number(card.querySelector('.js-qtefab').value),
     'Remarques': card.querySelector('.js-remarques').value.trim()
   };
+  const lsel = card.querySelector('.js-laser');
+  if (lsel) {
+    f['Soudure laser'] = lsel.value;
+    f['Semaine début laser'] = lsel.value === 'Oui' ? weekInputToStored((card.querySelector('.js-laser-debut') || {}).value || '') : '';
+    f['Semaine fin laser'] = lsel.value === 'Oui' ? weekInputToStored((card.querySelector('.js-laser-fin') || {}).value || '') : '';
+    const lst = card.querySelector('.js-laser-statut');
+    if (lst) f['Statut laser'] = lst.value;
+  }
+  return f;
 }
 async function saveArticle(id, fields, label, motif) {
   if (!id) { toast('N°OF manquant pour cet article.', 'err', 6000); return false; }
@@ -880,11 +981,11 @@ function renderSearch() {
 }
 function exportExcel(list) {
   const visiteur = state.profile.role === 'visiteur';
-  const cols = ['BCI-Destination', 'N°OF', 'ARTICLE', 'Qte', 'Couleur / traitement', "Date exigée d'expédition", "Date réelle d'export", 'Présence de tôle', 'Atelier', 'Priorité', 'Semaine début', 'Semaine fin', 'Soudure', 'Dressage', 'Date début réelle', 'Date fin réelle', 'Date sortie atelier', 'Qté fabriquée', 'Fabrication terminée', 'Statut'];
+  const cols = ['BCI-Destination', 'N°OF', 'ARTICLE', 'Qte', 'Couleur / traitement', "Date exigée d'expédition", "Date réelle d'export", 'Présence de tôle', 'Atelier', 'Priorité', 'Semaine début', 'Semaine fin', 'Soudure laser', 'Sem. début laser', 'Sem. fin laser', 'Soudure', 'Dressage', 'Date début réelle', 'Date fin réelle', 'Date sortie atelier', 'Qté fabriquée', 'Fabrication terminée', 'Statut'];
   if (!visiteur) cols.push('Assembleurs', 'Soudeurs', 'Remarques');
   const cell = v => '<Cell><Data ss:Type="String">' + esc(v == null ? '' : v) + '</Data></Cell>';
   const rows = list.map(a => {
-    const vals = [a.bci, a.of, a.article, a.qte, a.couleur, fmtFR(a.dateExigee), fmtFR(a.dateExport), a.tole, a.atelier, a.priorite, a.semDebut, a.semFin, a.soudure, a.dressage, fmtFR(a.dateDebut), fmtFR(a.dateFin), fmtFR(a.dateSortie), a.qteFabriquee, a.fabTerminee, a.statut || computeStatut(a)];
+    const vals = [a.bci, a.of, a.article, a.qte, a.couleur, fmtFR(a.dateExigee), fmtFR(a.dateExport), a.tole, a.atelier, a.priorite, a.semDebut, a.semFin, a.laser, a.laserDebut, a.laserFin, a.soudure, a.dressage, fmtFR(a.dateDebut), fmtFR(a.dateFin), fmtFR(a.dateSortie), a.qteFabriquee, a.fabTerminee, a.statut || computeStatut(a)];
     if (!visiteur) vals.push(a.assembleurs, a.soudeurs, a.remarques);
     return '<Row>' + vals.map(cell).join('') + '</Row>';
   }).join('');
@@ -918,7 +1019,7 @@ function openConfirm(title, bodyHTML, okLabel, onOk) {
 function ficheSteps(a) {
   const stSoud = v => (v === 'Terminé') ? 'done' : (v === 'Sans soudure') ? 'skip' : (v === 'Bloqué') ? 'blocked' : (v === 'En cours') ? 'current' : 'todo';
   const stDres = v => (v === 'Terminé') ? 'done' : (v === 'Sans dressage') ? 'skip' : (v === 'Bloqué') ? 'blocked' : (v === 'En cours') ? 'current' : 'todo';
-  return [
+  const steps = [
     { label: 'Planifié', state: a.atelier ? 'done' : 'current', info: a.atelier ? (a.atelier + ' · ' + (a.semDebut || '—') + ' → ' + (a.semFin || '—')) : 'Aucun atelier affecté' },
     { label: 'Démarré', state: a.dateDebut ? 'done' : (a.atelier ? 'current' : 'todo'), info: a.dateDebut ? fmtFR(a.dateDebut) : 'En attente de démarrage' },
     { label: 'Soudure', state: stSoud(a.soudure), info: a.soudure || 'Non renseigné' },
@@ -927,6 +1028,8 @@ function ficheSteps(a) {
     { label: 'Sortie atelier', state: a.dateSortie ? 'done' : (a.dateFin ? 'current' : 'todo'), info: a.dateSortie ? fmtFR(a.dateSortie) : '—' },
     { label: 'Exporté', state: a.dateExport ? 'done' : (a.dateSortie ? 'current' : 'todo'), info: a.dateExport ? fmtFR(a.dateExport) : '—' }
   ];
+  if (a.laser === 'Oui') steps.splice(3, 0, { label: 'Soudure laser', state: stSoud(a.laserStatut), info: (a.laserDebut || '—') + ' → ' + (a.laserFin || '—') + (a.laserStatut ? ' · ' + a.laserStatut : '') });
+  return steps;
 }
 function printFiche(a) {
   const role = state.profile.role;
@@ -940,7 +1043,7 @@ function printFiche(a) {
     '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
     row('BCI-Destination', a.bci) + row('N°OF', a.of) + row('Article', a.article) + row('Quantité / fabriquée', a.qte + ' / ' + (a.qteFabriquee || '—')) +
     row('Couleur / traitement', a.couleur) + row('Présence de tôle', a.tole) + row('Atelier', a.atelier || 'Non planifié') + row('Priorité', a.priorite) +
-    row('Semaines prévues', (a.semDebut || '—') + ' → ' + (a.semFin || '—')) + row("Date exigée d'expédition", fmtFR(a.dateExigee)) + row("Date réelle d'export", fmtFR(a.dateExport)) +
+    row('Semaines prévues', (a.semDebut || '—') + ' → ' + (a.semFin || '—')) + row('Soudure laser', a.laser === 'Oui' ? ('Oui · ' + (a.laserDebut || '—') + ' → ' + (a.laserFin || '—')) : (a.laser || '—')) + row("Date exigée d'expédition", fmtFR(a.dateExigee)) + row("Date réelle d'export", fmtFR(a.dateExport)) +
     row('Date début réelle', fmtFR(a.dateDebut)) + row('Date fin réelle', fmtFR(a.dateFin)) + row('Date sortie atelier', fmtFR(a.dateSortie)) +
     (role !== 'visiteur' ? row('Soudure', a.soudure) + row('Dressage', a.dressage) + row('Assembleurs', a.assembleurs) + row('Soudeurs', a.soudeurs) + row('Remarques', a.remarques) : '') +
     '</table>' +
@@ -1013,11 +1116,11 @@ function openFiche(id) {
           (pct ? '<div class="fprogress"><i style="width:' + pct + '%"></i></div><div class="small muted">' + pct + ' % fabriqué (' + esc(a.qteFabriquee) + ' / ' + esc(a.qte) + ')</div>' : '') +
         '</div>' +
         '<div class="fsec"><h4>Planification</h4><div class="fgrid">' +
-          fld('Atelier', a.atelier || 'Non planifié') + fld('Priorité', a.priorite) + fld('Semaines prévues', (a.semDebut || '—') + ' → ' + (a.semFin || '—')) +
+          fld('Atelier', a.atelier || 'Non planifié') + fld('Priorité', a.priorite) + fld('Semaines prévues', (a.semDebut || '—') + ' → ' + (a.semFin || '—')) + ((a.laser || isLaserAtelier(a.atelier)) ? fld('Soudure laser', a.laser === 'Oui' ? ('Oui · ' + (a.laserDebut || '—') + ' → ' + (a.laserFin || '—')) : (a.laser || 'Non')) : '') +
         '</div></div>' +
         (visiteur ? '' :
         '<div class="fsec"><h4>Production</h4><div class="fgrid">' +
-          fld('Soudure', a.soudure) + fld('Dressage', a.dressage) + fld('Fabrication terminée', a.fabTerminee) +
+          fld('Soudure', a.soudure) + fld('Dressage', a.dressage) + (a.laserStatut ? fld('Statut laser', a.laserStatut) : '') + fld('Fabrication terminée', a.fabTerminee) +
           fld('Date début réelle', fmtFR(a.dateDebut)) + fld('Date fin réelle', fmtFR(a.dateFin)) + fld('Date sortie atelier', fmtFR(a.dateSortie)) +
         '</div>' +
         '<div style="margin-top:10px"><div class="fstep-s" style="margin-bottom:4px">Assembleurs</div>' + chips(a.assembleurs) + '</div>' +
@@ -1039,13 +1142,32 @@ function openFiche(id) {
       '<div><label class="f">Semaine début</label><input type="week" id="ficheSemDebut" value="' + esc(storedWeekToInput(a.semDebut)) + '"></div>' +
       '<div><label class="f">Semaine fin</label><input type="week" id="ficheSemFin" value="' + esc(storedWeekToInput(a.semFin)) + '"></div>' +
       '<div><label class="f">Priorité</label><select id="fichePrio">' + ['Basse', 'Normale', 'Haute', 'Urgente'].map(pp => '<option ' + (a.priorite === pp ? 'selected' : '') + '>' + pp + '</option>').join('') + '</select></div></div>' +
+      '<div id="ficheLaserBox" class="laser-box hidden"><div class="laser-title">🔆 Soudure laser</div><div class="rowflex"><div><label class="f">Soudure laser nécessaire ?</label><select id="ficheLaserSel"><option ' + (a.laser !== 'Oui' ? 'selected' : '') + '>Non</option><option ' + (a.laser === 'Oui' ? 'selected' : '') + '>Oui</option></select></div><div id="ficheLaserWeeks" class="' + (a.laser === 'Oui' ? '' : 'hidden') + '"><label class="f">Semaines laser prévues</label><div class="rowflex"><input type="week" id="ficheLaserDebut" value="' + esc(storedWeekToInput(a.laserDebut)) + '"><input type="week" id="ficheLaserFin" value="' + esc(storedWeekToInput(a.laserFin)) + '"></div></div></div></div>' +
       '<button class="btn primary big" id="ficheSaveMove" style="margin-top:12px" ' + (a.id ? '' : 'disabled') + '>Enregistrer le déplacement</button></div>' : '')
   );
   const fp = $('#modalBox .fiche-photo'); if (fp) fp.onclick = () => openLightbox(a);
   const pr2 = $('#fichePrint'); if (pr2) pr2.onclick = () => printFiche(a);
+  const syncFicheLaser = () => {
+    const box = $('#ficheLaserBox'); if (!box) return;
+    box.classList.toggle('hidden', !isLaserAtelier($('#ficheAtelier').value));
+    const wk = $('#ficheLaserWeeks');
+    if (wk) wk.classList.toggle('hidden', $('#ficheLaserSel').value !== 'Oui');
+  };
+  const faSel = $('#ficheAtelier'), flSel = $('#ficheLaserSel');
+  if (faSel) faSel.onchange = syncFicheLaser;
+  if (flSel) flSel.onchange = syncFicheLaser;
+  syncFicheLaser();
   const mv = $('#ficheSaveMove');
   if (mv) mv.onclick = async () => {
     const fields = { 'Atelier': $('#ficheAtelier').value, 'Semaine début prévue': weekInputToStored($('#ficheSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#ficheSemFin').value), 'Priorité': $('#fichePrio').value };
+    if (isLaserAtelier(fields['Atelier'])) {
+      const lo = $('#ficheLaserSel').value;
+      fields['Soudure laser'] = lo;
+      if (lo === 'Oui') {
+        fields['Semaine début laser'] = weekInputToStored($('#ficheLaserDebut').value || $('#ficheSemDebut').value);
+        fields['Semaine fin laser'] = weekInputToStored($('#ficheLaserFin').value || $('#ficheSemFin').value);
+      } else { fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
+    } else { fields['Soudure laser'] = 'Non'; fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
     await saveArticle(a.id, fields, 'Déplacement / planification');
     closeModal(); renderAll();
   };
@@ -1202,7 +1324,7 @@ async function renderParams() {
   $('#paramAteliers').value = (s.ateliers || state.ateliers).join('\n');
   const zone = $('#paramWorkersZone');
   zone.innerHTML = (s.ateliers || state.ateliers).map(at =>
-    '<label class="f">Ouvriers — ' + esc(at) + ' (un par ligne)</label><textarea class="paramWorkers" data-at="' + esc(at) + '" rows="5">' + esc(((s.workers || {})[at] || []).join('\n')) + '</textarea>'
+    '<label class="f">Ouvriers — ' + esc(at) + ' (feuille OUVRIERS du Sheet si présente — sinon un par ligne)</label><textarea class="paramWorkers" data-at="' + esc(at) + '" rows="5">' + esc(((s.workers || {})[at] || []).join('\n')) + '</textarea>'
   ).join('');
   $('#paramCodeAdmin').value = (s.codes && s.codes.admin) || '';
   $('#paramCodeVisiteur').value = (s.codes && s.codes.visiteur) || '';
@@ -1313,8 +1435,16 @@ function init() {
       const r = await apiCall('saveSettings', payload);
       if (!r.ok) throw new Error(r.error);
       state.ateliers = payload.ateliers; state.workers = payload.workers; state.settings = null;
-      toast('✓ Paramètres enregistrés dans Apps Script (Script Properties).', 'ok');
+      toast('✓ Paramètres enregistrés (Apps Script + feuille OUVRIERS si présente).', 'ok');
       buildFilterOptions(); renderAll();
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  const cwsBtn = $('#createWorkersSheetBtn');
+  if (cwsBtn) cwsBtn.onclick = async () => {
+    try {
+      const r = await apiCall('setupWorkersSheet', {});
+      if (!r.ok) throw new Error(r.error);
+      toast(r.created ? '✓ Feuille OUVRIERS créée dans le Sheet : remplissez Atelier · Type · Nom · Actif — les noms descendent dans les listes déroulantes.' : 'La feuille OUVRIERS existe déjà : modifiez les noms directement dans le Sheet.', 'ok', 7000);
     } catch (e) { toast(e.message, 'err'); }
   };
   $('#genIdsBtn').onclick = async () => {
