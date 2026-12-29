@@ -104,6 +104,15 @@
               <div><label class="f">Priorité</label><select id="planPriorite"><option>Normale</option><option>Basse</option><option>Haute</option><option>Urgente</option></select></div>
               <div style="flex:1 1 220px"><label class="f">&nbsp;</label><button class="btn primary big" id="planAssignBtn" style="width:100%">Affecter la sélection (<span id="planSelCount">0</span>)</button></div>
             </div>
+            <div id="laserPlanBox" class="laser-box hidden">
+              <div class="laser-title">🔆 Soudure laser — <span>Cintrage et soudure laser</span></div>
+              <div class="rowflex">
+                <div><label class="f">Soudure laser nécessaire ?</label><select id="planLaserSelect"><option>Non</option><option>Oui</option></select></div>
+                <div id="laserWeeksBox" class="hidden" style="flex:1 1 320px"><label class="f">Semaines laser prévues (sinon = semaines de l'atelier)</label>
+                  <div class="rowflex"><input type="week" id="planLaserDebut" aria-label="Semaine début laser"><input type="week" id="planLaserFin" aria-label="Semaine fin laser"></div></div>
+              </div>
+              <p class="small muted" style="margin:6px 0 0">Si <b>Oui</b>, l'article reçoit aussi sa propre planification laser (semaines + statut), visible dans la fiche et chez le chef « Cintrage et soudure laser ».</p>
+            </div>
             <p class="small muted">⚠ Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
             <div id="planList"></div>
             <div class="pager"><button class="btn" id="planPrev">← Précédent</button><span id="planPageInfo"></span><button class="btn" id="planNext">Suivant →</button></div>
@@ -128,7 +137,7 @@
             <button data-tab="termines">Terminés<span class="cnt" data-c="termines">0</span></button>
           </div>
           <div class="searchbar"><div class="q"><input type="search" id="atelierSearch" placeholder="Rechercher dans mon atelier (article, BCI, N°OF…)"></div>
-            <select id="atelierSort"><option value="exigee">Tri : date exigée ↑</option><option value="prio">Tri : priorité</option><option value="article">Tri : article A→Z</option></select></div>
+            <select id="atelierSort"><option value="exigee">Tri : date exigée ↑</option><option value="prio">Tri : priorité</option><option value="article">Tri : article A→Z</option></select><div class="view-toggle" role="group" aria-label="Mode d'affichage des articles"><button type="button" id="viewGridBtn" title="Affichage cartes / icônes">▦ Cartes</button><button type="button" id="viewListBtn" title="Affichage liste compacte">☰ Liste</button></div></div>
           <div id="atelierCards" class="cards"></div>
           <div class="pager"><button class="btn" id="atelierPrev">← Précédent</button><span id="atelierPageInfo"></span><button class="btn" id="atelierNext">Suivant →</button></div>
         </section>
@@ -187,10 +196,11 @@
         <section class="view" id="view-params">
           <div class="panel">
             <h3>⚙ Paramètres — ateliers, ouvriers, codes d'accès</h3>
-            <p class="small muted">Lus en priorité depuis la feuille <b>CODES_ACCES</b> du Sheet (un code par personne — modifiable directement dans le Sheet via la fonction <i>setupCodesSheet</i>), sinon depuis les <b>Script Properties</b>. Jamais dans GitHub. Un atelier peut être choisi comme intervenant (sous-traitance interne), ainsi que <b>TOLE</b> et <b>LASER</b> : ils apparaissent automatiquement dans les listes d'ouvriers.</p>
+            <p class="small muted">Lus en priorité depuis la feuille <b>CODES_ACCES</b> du Sheet (un code par personne — modifiable directement dans le Sheet via la fonction <i>setupCodesSheet</i>), sinon depuis les <b>Script Properties</b>. Jamais dans GitHub. Un atelier peut être choisi comme intervenant (sous-traitance interne), ainsi que <b>TOLE</b> et <b>LASER</b> : ils apparaissent automatiquement dans les listes d'ouvriers. Les noms d'ouvriers peuvent aussi vivre dans la feuille <b>OUVRIERS</b> du Sheet (colonnes Atelier · Type · Nom · Actif) : modifiez-les directement là-bas, ils descendent en listes déroulantes dans les cartes atelier (prioritaire sur les zones ci-dessous).</p>
             <label class="f">Ateliers (un par ligne)</label>
             <textarea id="paramAteliers" rows="6"></textarea>
             <div id="paramWorkersZone"></div>
+            <div class="rowflex" style="margin-top:8px"><button class="btn" id="createWorkersSheetBtn">📋 Créer / vérifier la feuille OUVRIERS</button><span class="small muted">Les noms actifs de cette feuille alimentent les listes déroulantes « Assembleurs / Soudeurs » des cartes atelier.</span></div>
             <h3 style="margin-top:20px">Codes d'accès</h3>
             <div class="rowflex">
               <div><label class="f">Code administrateur</label><input type="text" id="paramCodeAdmin"></div>
