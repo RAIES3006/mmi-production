@@ -24,7 +24,7 @@
     <input type="password" id="codeInput" autocomplete="current-password" placeholder="Ex. code administrateur ou code de votre atelier" required>
     <div id="loginError" class="banner err hidden" style="margin-top:12px"></div>
     <button class="btn primary big" type="submit" id="loginBtn">Se connecter</button>
-    <button class="btn big" type="button" id="visitBtn" style="width:100%;margin-top:10px">👁 Entrer en visiteur (lecture seule)</button>
+    <button class="btn big" type="button" id="visitBtn" style="width:100%;margin-top:10px">Entrer en visiteur (lecture seule)</button>
     <p class="login-help">
       <b>Administrateur :</b> code complet (planification, analyses, paramètres).<br>
       <b>Chef d'atelier :</b> le code propre à votre atelier (Atelier A, B, C, Cintrage et soudure laser…), reçu du responsable production.<br>
@@ -50,14 +50,14 @@
         <button data-view="planif" data-role="admin"><span class="nav-dot" style="background:#6d28d9"></span><span class="nav-label">Planification</span><span class="nav-count hidden" data-count-for="planif"></span></button>
         <span id="sideAteliers" style="display:contents"></span>
         <button data-view="atelier" data-atelier="__LASER_OP__" data-role="admin,atelier"><span class="nav-dot" style="background:#c2410c"></span><span class="nav-label">Cintrage et soudure laser</span><span class="nav-count hidden" data-count-for="laser"></span></button>
-        <button data-view="recherche"><span class="nav-ico">🔍</span><span class="nav-label">Recherche</span></button>
+        <button data-view="recherche"><span class="nav-ico"></span><span class="nav-label">Recherche</span></button>
         <button data-view="analyses" data-role="admin"><span class="nav-dot" style="background:#0f766e"></span><span class="nav-label">Analyses</span><span class="nav-count hidden" data-count-for="analyses"></span></button>
-        <button data-view="anomalies" data-role="admin,atelier"><span class="nav-dot" style="background:#b91c1c"></span><span class="nav-label">Anomalies &amp; photos</span><span class="nav-count hidden" data-count-for="anomalies"></span></button>
-        <button data-view="params" data-role="admin"><span class="nav-ico">⚙</span><span class="nav-label">Paramètres</span></button>
+        <button data-view="anomalies" data-role="admin"><span class="nav-dot" style="background:#b91c1c"></span><span class="nav-label">Anomalies &amp; photos</span><span class="nav-count hidden" data-count-for="anomalies"></span></button>
+        <button data-view="params" data-role="admin"><span class="nav-ico"></span><span class="nav-label">Paramètres</span></button>
       </nav>
       <div class="side-foot">
         <div class="user-chip side-user"><span class="avatar" id="profilAvatar">MMI</span><span class="user-txt"><b id="profilBadge">—</b><small id="profilRole">—</small></span></div>
-        <button class="side-theme" id="themeBtn" title="Mode clair / sombre">🌙 Thème clair / sombre</button>
+        <button class="side-theme" id="themeBtn" title="Mode clair / sombre">Thème clair / sombre</button>
         <button class="side-logout" id="logoutBtn">Déconnexion</button>
       </div>
     </aside>
@@ -68,13 +68,13 @@
           <input type="search" id="globalSearch" placeholder="OF, article, BCI, couleur…" aria-label="Recherche globale">
         </div>
         <div class="top-actions">
-          <button class="iconbtn2" id="alertsBtn" title="Alertes (retards & blocages)">🔔<span class="alerts-badge hidden" id="alertsCount">0</span></button>
+          <button class="iconbtn2" id="alertsBtn" title="Alertes (retards & blocages)">Alertes <span class="alerts-badge hidden" id="alertsCount">0</span></button>
           <button class="iconbtn2" id="refreshBtn" title="Actualiser les données (relecture complète du Sheet)">↻</button>
         </div>
       </header>
       <main>
     <p class="crumbsline" id="breadcrumb">MMI Production</p>
-        <div id="demoBanner" class="banner demo hidden">🧪 <b>MODE DÉMO</b> — aucune donnée réelle n'est lue ni écrite. Déployez Apps Script, puis collez son URL dans <b>config.js</b> (voir GUIDE-INSTALLATION.md), rechargez la page.</div>
+        <div id="demoBanner" class="banner demo hidden"><b>MODE DÉMO</b> — aucune donnée réelle n'est lue ni écrite. Déployez Apps Script, puis collez son URL dans <b>config.js</b> (voir GUIDE-INSTALLATION.md), rechargez la page.</div>
         <div id="apiBanner" class="banner err hidden"></div>
         <div id="queueBanner" class="banner hidden" style="background:#fff7ed;border-color:#fdba74;color:#9a3412"></div>
         <p class="small muted" id="dataMeta"></p>
@@ -90,7 +90,7 @@
           <div class="hero" id="heroPanel"></div>
           <div class="kpi-strip" id="kpiStrip"></div>
           <div class="grid2 dash-grid">
-            <div class="panel"><h3>🚨 À traiter en priorité</h3><p class="small muted" style="margin-top:-6px">Échéances des 7 prochains jours, puis les retards les plus anciens. Cliquez un article pour ouvrir sa fiche.</p><div id="priorityList"></div></div>
+            <div class="panel"><h3>À traiter en priorité</h3><p class="small muted" style="margin-top:-6px">Échéances des 7 prochains jours, puis les retards les plus anciens. Cliquez un article pour ouvrir sa fiche.</p><div id="priorityList"></div></div>
             <div class="panel"><h3>Répartition des statuts</h3><p class="small muted" style="margin-top:-6px">Statut calculé automatiquement, jamais saisi.</p><div id="repStatuts"></div></div>
           </div>
           <div class="grid2">
@@ -111,7 +111,7 @@
           <div class="panel">
             <h3>1 · Articles non planifiés — sélectionnez, puis affectez</h3>
             <div class="searchbar"><div class="q"><input type="search" id="planSearch" placeholder="Rechercher (article, BCI, N°OF, couleur…)"></div>
-              <select id="planToleFilter"><option value="">Tôle : tous</option><option value="Non">⚠ Sans tôle</option><option value="En cours">Tôle en cours</option><option value="Oui">Avec tôle</option></select></div>
+              <select id="planToleFilter"><option value="">Tôle : tous</option><option value="Non">Sans tôle</option><option value="En cours">Tôle en cours</option><option value="Oui">Avec tôle</option></select></div>
             <div id="planAlert" class="banner err hidden"></div>
             <div class="rowflex" style="margin-bottom:12px">
               <div><label class="f">Atelier d'affectation</label><select id="planAtelier"></select></div>
@@ -120,16 +120,17 @@
               <div><label class="f">Priorité</label><select id="planPriorite"><option>Normale</option><option>Basse</option><option>Haute</option><option>Urgente</option></select></div>
               <div style="flex:1 1 220px"><label class="f">&nbsp;</label><button class="btn primary big" id="planAssignBtn" style="width:100%">Affecter la sélection (<span id="planSelCount">0</span>)</button></div>
             </div>
+            <div class="laser-box"><div class="laser-title">Cintrage</div><div class="rowflex"><select id="planCintrage" aria-label="Cintrage"><option value="Non">NON</option><option value="Oui">OUI</option></select><input type="week" id="planCinDebut" aria-label="Semaine début cintrage"><input type="week" id="planCinFin" aria-label="Semaine fin cintrage"></div></div>
             <div id="laserPlanBox" class="laser-box">
-              <div class="laser-title">🔆 Opération « Cintrage et soudure laser »</div>
+              <div class="laser-title">Soudure laser</div>
               <div class="rowflex">
-                <div><label class="f">Cintrage et soudure laser ?</label><select id="planLaserSelect"><option value="Non">NON</option><option value="Oui">OUI</option></select></div>
+                <div><label class="f">Soudure laser ?</label><select id="planLaserSelect"><option value="Non">NON</option><option value="Oui">OUI</option></select></div>
                 <div id="laserWeeksBox" class="hidden" style="flex:1 1 320px"><label class="f">Semaines laser prévues (sinon = semaines de l'atelier)</label>
                   <div class="rowflex"><input type="week" id="planLaserDebut" aria-label="Semaine début laser"><input type="week" id="planLaserFin" aria-label="Semaine fin laser"></div></div>
               </div>
-              <p class="small muted" style="margin:6px 0 0">Pour <b>tout atelier</b> : si <b>Oui</b>, l'article reçoit sa propre planification laser (semaines + statut), visible dans la fiche, dans la ligne « opération laser » du planning par semaine, et sur les cartes d'atelier.</p>
+              
             </div>
-            <p class="small muted">⚠ Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
+            <p class="small muted">Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
             <div id="planList"></div>
             <div class="pager"><button class="btn" id="planPrev">← Précédent</button><span id="planPageInfo"></span><button class="btn" id="planNext">Suivant →</button></div>
           </div>
@@ -197,11 +198,11 @@
 
         <!-- ===== Anomalies & photos ===== -->
         <section class="view" id="view-anomalies">
-          <div class="panel"><h3>⚠ Anomalies détectées dans DONNE</h3>
+          <div class="panel"><h3>Anomalies détectées dans DONNE</h3>
             <p class="small muted">Photo absente ou inaccessible, quantité vide, erreurs de formule (#VALEUR!…), date d'export antérieure de plusieurs mois à la date exigée, N°OF vide ou dupliqué, ID manquant. Les colonnes A→I ne sont jamais modifiées par la plateforme : corrigez-les à la source (IMPORTRANGE).</p>
             <div id="anomaliesSummary" style="margin-bottom:12px"></div>
             <div class="filters"><select id="anomFilter"><option value="">Toutes les anomalies</option><option value="Photo absente">Photo absente</option><option value="inaccessible">Photo inaccessible (testée)</option><option value="Qté vide">Qté vide</option><option value="Erreur">Erreur de formule</option><option value="antérieure">Dates incohérentes</option><option value="N°OF">N°OF vide / dupliqué</option></select>
-            <button class="btn" id="testPhotosBtn">📷 Tester l'affichage des photos (échantillon visible)</button></div>
+            <button class="btn" id="testPhotosBtn">Tester l'affichage des photos (échantillon visible)</button></div>
             <div id="anomaliesList"></div>
             <div class="pager"><button class="btn" id="anomPrev">← Précédent</button><span id="anomPageInfo"></span><button class="btn" id="anomNext">Suivant →</button></div>
           </div>
@@ -211,12 +212,12 @@
         <!-- ===== Paramètres (admin) ===== -->
         <section class="view" id="view-params">
           <div class="panel">
-            <h3>⚙ Paramètres — ateliers, ouvriers, codes d'accès</h3>
+            <h3>Paramètres — ateliers, ouvriers, codes d'accès</h3>
             <p class="small muted">Lus en priorité depuis la feuille <b>CODES_ACCES</b> du Sheet (un code par personne — modifiable directement dans le Sheet via la fonction <i>setupCodesSheet</i>), sinon depuis les <b>Script Properties</b>. Jamais dans GitHub. Un atelier peut être choisi comme intervenant (sous-traitance interne), ainsi que <b>TOLE</b> et <b>LASER</b> : ils apparaissent automatiquement dans les listes d'ouvriers. Les noms d'ouvriers peuvent aussi vivre dans la feuille <b>OUVRIERS</b> du Sheet (colonnes Atelier · Type · Nom · Actif) : modifiez-les directement là-bas, ils descendent en listes déroulantes dans les cartes atelier (prioritaire sur les zones ci-dessous).</p>
             <label class="f">Ateliers (un par ligne)</label>
             <textarea id="paramAteliers" rows="6"></textarea>
             <div id="paramWorkersZone"></div>
-            <div class="rowflex" style="margin-top:8px"><button class="btn" id="createWorkersSheetBtn">📋 Créer / vérifier la feuille OUVRIERS</button><span class="small muted">Les noms actifs de cette feuille alimentent les listes déroulantes « Assembleurs / Soudeurs » des cartes atelier.</span></div>
+            <div class="rowflex" style="margin-top:8px"><button class="btn" id="createWorkersSheetBtn">Créer / vérifier la feuille OUVRIERS</button><span class="small muted">Les noms actifs de cette feuille alimentent les listes déroulantes « Assembleurs / Soudeurs » des cartes atelier.</span></div>
             <h3 style="margin-top:20px">Codes d'accès</h3>
             <div class="rowflex">
               <div><label class="f">Code administrateur</label><input type="text" id="paramCodeAdmin"></div>
