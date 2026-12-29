@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MMI Production — Moderne Métal International</title>
 <meta name="description" content="Plateforme de planification et de suivi de production — Moderne Métal International, tôlerie industrielle.">
-<meta name="theme-color" content="#c8102e">
+<meta name="theme-color" content="#0e2a35">
 <link rel="icon" href="assets/icon-192.png">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -34,166 +34,195 @@
   </form>
 </div>
 
-<!-- ==================== APPLICATION ==================== -->
+<!-- ==================== APPLICATION (layout type « maquette services ») ==================== -->
 <div id="appView" class="hidden">
-  <header class="topbar">
-    <img class="logo" src="assets/logo.png" alt="MMI">
-    <div class="titles"><b>MMI Production</b><span>Moderne Métal International — Tôlerie Industrielle</span></div>
-    <div class="spacer"></div>
-    <span class="badge-profil" id="profilBadge">—</span>
-    <button class="iconbtn" id="themeBtn" title="Mode clair / sombre">🌙</button>
-    <button class="iconbtn" id="refreshBtn" title="Actualiser les données">↻</button>
-    <button class="iconbtn" id="logoutBtn">Déconnexion</button>
-  </header>
+  <div class="layout">
 
-  <nav class="mainnav no-print" id="mainNav">
-    <button data-view="dashboard">📊 Tableau de bord</button>
-    <button data-view="planif" data-role="admin">🗓 Planification</button>
-    <button data-view="atelier" data-role="admin,atelier">🔧 Mon atelier</button>
-    <button data-view="recherche">🔍 Recherche</button>
-    <button data-view="analyses" data-role="admin">📈 Analyses</button>
-    <button data-view="anomalies" data-role="admin,atelier">⚠ Anomalies &amp; photos</button>
-    <button data-view="params" data-role="admin">⚙ Paramètres</button>
-  </nav>
+    <!-- ===== Barre latérale ===== -->
+    <aside class="sidebar">
+      <div class="side-brand">
+        <img class="side-logo" src="assets/logo.png" alt="MMI">
+        <div class="side-brand-txt"><b>Moderne Métal</b><b>International</b><span>Plateforme de production</span></div>
+      </div>
+      <div class="side-label">Navigation</div>
+      <nav class="side-nav" id="mainNav">
+        <button data-view="dashboard"><span class="nav-ico">▦</span><span class="nav-label">Tableau de bord</span><span class="nav-count hidden" data-count-for="dashboard"></span></button>
+        <button data-view="planif" data-role="admin"><span class="nav-ico">🗓</span><span class="nav-label">Planification</span><span class="nav-count hidden" data-count-for="planif"></span></button>
+        <button data-view="atelier" data-role="admin,atelier"><span class="nav-ico">🔧</span><span class="nav-label">Mon atelier</span><span class="nav-count hidden" data-count-for="atelier"></span></button>
+        <button data-view="recherche"><span class="nav-ico">🔍</span><span class="nav-label">Recherche</span><span class="nav-count hidden" data-count-for="recherche"></span></button>
+        <button data-view="analyses" data-role="admin"><span class="nav-ico">📈</span><span class="nav-label">Analyses</span><span class="nav-count hidden" data-count-for="analyses"></span></button>
+        <button data-view="anomalies" data-role="admin,atelier"><span class="nav-ico">⚠</span><span class="nav-label">Anomalies &amp; photos</span><span class="nav-count hidden" data-count-for="anomalies"></span></button>
+        <button data-view="params" data-role="admin"><span class="nav-ico">⚙</span><span class="nav-label">Paramètres</span><span class="nav-count hidden" data-count-for="params"></span></button>
+      </nav>
+      <div class="side-foot">
+        <p>MMI Production v2.0<br><span>Données : Google Sheet « DONNE »</span></p>
+        <button class="side-logout" id="logoutBtnSide">⎋ Déconnexion</button>
+      </div>
+    </aside>
 
-  <main>
-    <div id="demoBanner" class="banner demo hidden">🧪 <b>MODE DÉMO</b> — aucune donnée réelle n'est lue ni écrite. Déployez Apps Script, puis collez son URL dans <b>config.js</b> (voir GUIDE-INSTALLATION.md), rechargez la page.</div>
-    <div id="apiBanner" class="banner err hidden"></div>
-    <div id="queueBanner" class="banner hidden" style="background:#fff7ed;border-color:#fdba74;color:#9a3412"></div>
-    <p class="small muted" id="dataMeta"></p>
-
-    <!-- ===== Tableau de bord ===== -->
-    <section class="view" id="view-dashboard">
-      <div class="cards-stats" id="statsCards"></div>
-      <div class="grid2">
-        <div class="panel"><h3>Répartition par atelier</h3><div id="repAtelier"></div></div>
-        <div class="panel"><h3>Répartition par couleur / traitement</h3><div id="repCouleur"></div></div>
-        <div class="panel"><h3>Top BCI-Destination</h3><div id="repBci"></div></div>
-        <div class="panel"><h3>Évolution par mois (date exigée d'expédition)</h3><div id="repMois"></div>
-          <p class="small muted" style="margin-top:10px">Articles sans tôle : <b id="nbSansTole">—</b> · Taux de livraison à temps : <b id="tauxOTD">—</b> · Retard moyen (exportés) : <b id="retardMoyen">—</b></p>
+    <!-- ===== Contenu ===== -->
+    <div class="content">
+      <header class="topbar2">
+        <div class="crumbs" id="breadcrumb">MMI Production</div>
+        <div class="global-search">
+          <span class="gs-ico">⌕</span>
+          <input type="search" id="globalSearch" placeholder="BCI, N°OF, article, couleur, ouvrier…  ( / )" aria-label="Recherche globale">
         </div>
-      </div>
-      <div class="panel"><h3>Articles en retard — date exigée dépassée, pas encore exportés</h3>
-        <div class="tblwrap"><table class="tbl" id="tblRetards"><thead><tr><th>Photo</th><th>Article</th><th>BCI</th><th>N°OF</th><th>Atelier</th><th>Date exigée</th><th>Retard</th><th>Statut</th></tr></thead><tbody></tbody></table></div>
-      </div>
-    </section>
-
-    <!-- ===== Planification (admin) ===== -->
-    <section class="view" id="view-planif">
-      <div class="panel">
-        <h3>1 · Articles non planifiés — sélectionnez, puis affectez</h3>
-        <div class="searchbar"><div class="q"><input type="search" id="planSearch" placeholder="Rechercher (article, BCI, N°OF, couleur…)"></div>
-          <select id="planToleFilter"><option value="">Tôle : tous</option><option value="Non">⚠ Sans tôle</option><option value="En cours">Tôle en cours</option><option value="Oui">Avec tôle</option></select></div>
-        <div id="planAlert" class="banner err hidden"></div>
-        <div class="rowflex" style="margin-bottom:12px">
-          <div><label class="f">Atelier d'affectation</label><select id="planAtelier"></select></div>
-          <div><label class="f">Semaine début prévue</label><input type="week" id="planSemDebut"></div>
-          <div><label class="f">Semaine fin prévue</label><input type="week" id="planSemFin"></div>
-          <div><label class="f">Priorité</label><select id="planPriorite"><option>Normale</option><option>Basse</option><option>Haute</option><option>Urgente</option></select></div>
-          <div style="flex:1 1 220px"><label class="f">&nbsp;</label><button class="btn primary big" id="planAssignBtn" style="width:100%">Affecter la sélection (<span id="planSelCount">0</span>)</button></div>
+        <div class="top-actions">
+          <button class="iconbtn2" id="alertsBtn" title="Alertes (retards & blocages)">🔔<span class="alerts-badge hidden" id="alertsCount">0</span></button>
+          <button class="iconbtn2" id="refreshBtn" title="Actualiser les données">↻</button>
+          <button class="iconbtn2" id="themeBtn" title="Mode clair / sombre">🌙</button>
+          <div class="user-chip"><span class="avatar" id="profilAvatar">MMI</span><span class="user-txt"><b id="profilBadge">—</b><small id="profilRole">—</small></span></div>
+          <button class="btn small-btn" id="logoutBtn">Déconnexion</button>
         </div>
-        <p class="small muted">⚠ Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
-        <div id="planList"></div>
-        <div class="pager"><button class="btn" id="planPrev">← Précédent</button><span id="planPageInfo"></span><button class="btn" id="planNext">Suivant →</button></div>
-      </div>
+      </header>
 
-      <div class="panel">
-        <h3>2 · Planning par semaine et par atelier (charge = articles · quantité)</h3>
-        <p class="small muted">Cliquez une cellule pour filtrer les articles. Déplacez un article via sa fiche (changer d'atelier / de semaines). Semaine affichée = semaine de début prévue (sinon semaine de la date exigée).</p>
-        <div class="plan-scroll"><div id="planningGrid"></div></div>
-        <div id="planCellList" style="margin-top:12px"></div>
-      </div>
-    </section>
+      <main>
+        <div id="demoBanner" class="banner demo hidden">🧪 <b>MODE DÉMO</b> — aucune donnée réelle n'est lue ni écrite. Déployez Apps Script, puis collez son URL dans <b>config.js</b> (voir GUIDE-INSTALLATION.md), rechargez la page.</div>
+        <div id="apiBanner" class="banner err hidden"></div>
+        <div id="queueBanner" class="banner hidden" style="background:#fff7ed;border-color:#fdba74;color:#9a3412"></div>
+        <p class="small muted" id="dataMeta"></p>
 
-    <!-- ===== Atelier (chef) ===== -->
-    <section class="view" id="view-atelier">
-      <h2 style="margin:4px 0 2px" id="atelierTitle">Mon atelier</h2>
-      <p class="small muted" id="atelierSub">Grands boutons, pensé pour téléphone et tablette. En cas de coupure réseau, vos saisies sont conservées et envoyées dès le retour de la connexion.</p>
-      <div id="atelierSwitchZone"></div>
-      <div class="tabs-atelier" id="atelierTabs">
-        <button data-tab="todo">À démarrer<span class="cnt" data-c="todo">0</span></button>
-        <button data-tab="encours">En cours<span class="cnt" data-c="encours">0</span></button>
-        <button data-tab="bloques">Bloqués<span class="cnt" data-c="bloques">0</span></button>
-        <button data-tab="termines">Terminés<span class="cnt" data-c="termines">0</span></button>
-      </div>
-      <div class="searchbar"><div class="q"><input type="search" id="atelierSearch" placeholder="Rechercher dans mon atelier (article, BCI, N°OF…)"></div>
-        <select id="atelierSort"><option value="exigee">Tri : date exigée ↑</option><option value="prio">Tri : priorité</option><option value="article">Tri : article A→Z</option></select></div>
-      <div id="atelierCards" class="cards"></div>
-      <div class="pager"><button class="btn" id="atelierPrev">← Précédent</button><span id="atelierPageInfo"></span><button class="btn" id="atelierNext">Suivant →</button></div>
-    </section>
+        <!-- ===== Tableau de bord (vue consolidée type Direction) ===== -->
+        <section class="view" id="view-dashboard">
+          <div class="hero" id="heroPanel"></div>
+          <div class="kpi-strip" id="kpiStrip"></div>
+          <div class="grid2 dash-grid">
+            <div class="panel"><h3>🚨 À traiter en priorité</h3><p class="small muted" style="margin-top:-6px">Échéances des 7 prochains jours, puis les retards les plus anciens. Cliquez un article pour ouvrir sa fiche.</p><div id="priorityList"></div></div>
+            <div class="panel"><h3>Répartition des statuts</h3><p class="small muted" style="margin-top:-6px">Statut calculé automatiquement, jamais saisi.</p><div id="repStatuts"></div></div>
+          </div>
+          <div class="grid2">
+            <div class="panel"><h3>Répartition par atelier</h3><div id="repAtelier"></div></div>
+            <div class="panel"><h3>Répartition par couleur / traitement</h3><div id="repCouleur"></div></div>
+            <div class="panel"><h3>Top BCI-Destination</h3><div id="repBci"></div></div>
+            <div class="panel"><h3>Évolution par mois (date exigée d'expédition)</h3><div id="repMois"></div>
+              <p class="small muted" style="margin-top:10px">Articles sans tôle : <b id="nbSansTole">—</b> · Taux de livraison à temps : <b id="tauxOTD">—</b> · Retard moyen (exportés) : <b id="retardMoyen">—</b></p>
+            </div>
+          </div>
+          <div class="panel"><h3>Tous les articles en retard — date exigée dépassée, pas encore exportés</h3>
+            <div class="tblwrap"><table class="tbl" id="tblRetards"><thead><tr><th>Photo</th><th>Article</th><th>BCI</th><th>N°OF</th><th>Atelier</th><th>Date exigée</th><th>Retard</th><th>Statut</th></tr></thead><tbody></tbody></table></div>
+          </div>
+        </section>
 
-    <!-- ===== Recherche ===== -->
-    <section class="view" id="view-recherche">
-      <div class="panel">
-        <h3>Recherche instantanée (tolérante aux accents et aux mots partiels)</h3>
-        <div class="searchbar"><div class="q"><input type="search" id="searchQ" placeholder="ARTICLE, BCI, N°OF, couleur, ouvrier…"></div>
-          <button class="btn" id="exportExcelBtn">⬇ Export Excel</button>
-          <button class="btn" id="exportPdfBtn">⬇ Export PDF (impression)</button></div>
-        <div class="filters">
-          <select id="fAtelier"><option value="">Atelier : tous</option></select>
-          <select id="fStatut"><option value="">Statut : tous</option><option>Non planifié</option><option>Planifié</option><option>En cours</option><option>Bloqué</option><option>Terminé</option><option>Sorti</option><option>Exporté</option></select>
-          <select id="fTole"><option value="">Tôle : toutes</option><option>Oui</option><option>Non</option><option>En cours</option></select>
-          <select id="fCouleur"><option value="">Couleur : toutes</option></select>
-          <select id="fSemaine"><option value="">Semaine prévue : toutes</option></select>
-          <input type="date" id="fDateDebut" title="Date exigée du">
-          <input type="date" id="fDateFin" title="Date exigée au">
-          <label class="checkrow"><input type="checkbox" id="fRetard"> En retard uniquement</label>
-        </div>
-        <p class="small muted" id="searchSummary"></p>
-        <div class="tblwrap"><table class="tbl" id="tblSearch"><thead><tr>
-          <th></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Tôle</th><th>Statut</th><th></th>
-        </tr></thead><tbody></tbody></table></div>
-        <div class="pager"><button class="btn" id="searchPrev">← Précédent</button><span id="searchPageInfo"></span><button class="btn" id="searchNext">Suivant →</button></div>
-      </div>
-    </section>
+        <!-- ===== Planification (admin) ===== -->
+        <section class="view" id="view-planif">
+          <div class="panel">
+            <h3>1 · Articles non planifiés — sélectionnez, puis affectez</h3>
+            <div class="searchbar"><div class="q"><input type="search" id="planSearch" placeholder="Rechercher (article, BCI, N°OF, couleur…)"></div>
+              <select id="planToleFilter"><option value="">Tôle : tous</option><option value="Non">⚠ Sans tôle</option><option value="En cours">Tôle en cours</option><option value="Oui">Avec tôle</option></select></div>
+            <div id="planAlert" class="banner err hidden"></div>
+            <div class="rowflex" style="margin-bottom:12px">
+              <div><label class="f">Atelier d'affectation</label><select id="planAtelier"></select></div>
+              <div><label class="f">Semaine début prévue</label><input type="week" id="planSemDebut"></div>
+              <div><label class="f">Semaine fin prévue</label><input type="week" id="planSemFin"></div>
+              <div><label class="f">Priorité</label><select id="planPriorite"><option>Normale</option><option>Basse</option><option>Haute</option><option>Urgente</option></select></div>
+              <div style="flex:1 1 220px"><label class="f">&nbsp;</label><button class="btn primary big" id="planAssignBtn" style="width:100%">Affecter la sélection (<span id="planSelCount">0</span>)</button></div>
+            </div>
+            <p class="small muted">⚠ Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
+            <div id="planList"></div>
+            <div class="pager"><button class="btn" id="planPrev">← Précédent</button><span id="planPageInfo"></span><button class="btn" id="planNext">Suivant →</button></div>
+          </div>
+          <div class="panel">
+            <h3>2 · Planning par semaine et par atelier (charge = articles · quantité)</h3>
+            <p class="small muted">Cliquez une cellule pour filtrer les articles. Déplacez un article via sa fiche (changer d'atelier / de semaines). Semaine affichée = semaine de début prévue (sinon semaine de la date exigée).</p>
+            <div class="plan-scroll"><div id="planningGrid"></div></div>
+            <div id="planCellList" style="margin-top:12px"></div>
+          </div>
+        </section>
 
-    <!-- ===== Analyses (admin) ===== -->
-    <section class="view" id="view-analyses">
-      <div class="panel"><h3>Comparaison des ateliers</h3><div class="tblwrap"><table class="tbl" id="tblAnalyseAteliers"></table></div>
-        <p class="small muted">Respect des semaines : fabrication terminée au plus tard dans la semaine de fin prévue. Activité ouvrier : un travail partagé compte en fraction (1/n) par personne, jamais en entier pour chacun.</p></div>
-      <div class="grid2">
-        <div class="panel"><h3>Motifs de blocage les plus fréquents</h3><div id="repBlocages"></div></div>
-        <div class="panel"><h3>Activité par ouvrier (équivalent pondéré)</h3><div class="tblwrap" style="max-height:420px"><table class="tbl" id="tblOuvriers"></table></div></div>
-      </div>
-    </section>
+        <!-- ===== Atelier (chef) ===== -->
+        <section class="view" id="view-atelier">
+          <h2 style="margin:4px 0 2px" id="atelierTitle">Mon atelier</h2>
+          <p class="small muted" id="atelierSub">Grands boutons, pensé pour téléphone et tablette. En cas de coupure réseau, vos saisies sont conservées et envoyées dès le retour de la connexion.</p>
+          <div id="atelierSwitchZone"></div>
+          <div class="tabs-atelier" id="atelierTabs">
+            <button data-tab="todo">À démarrer<span class="cnt" data-c="todo">0</span></button>
+            <button data-tab="encours">En cours<span class="cnt" data-c="encours">0</span></button>
+            <button data-tab="bloques">Bloqués<span class="cnt" data-c="bloques">0</span></button>
+            <button data-tab="termines">Terminés<span class="cnt" data-c="termines">0</span></button>
+          </div>
+          <div class="searchbar"><div class="q"><input type="search" id="atelierSearch" placeholder="Rechercher dans mon atelier (article, BCI, N°OF…)"></div>
+            <select id="atelierSort"><option value="exigee">Tri : date exigée ↑</option><option value="prio">Tri : priorité</option><option value="article">Tri : article A→Z</option></select></div>
+          <div id="atelierCards" class="cards"></div>
+          <div class="pager"><button class="btn" id="atelierPrev">← Précédent</button><span id="atelierPageInfo"></span><button class="btn" id="atelierNext">Suivant →</button></div>
+        </section>
 
-    <!-- ===== Anomalies & photos ===== -->
-    <section class="view" id="view-anomalies">
-      <div class="panel"><h3>⚠ Anomalies détectées dans DONNE</h3>
-        <p class="small muted">Photo absente ou inaccessible, quantité vide, erreurs de formule (#VALEUR!…), date d'export antérieure de plusieurs mois à la date exigée, N°OF vide ou dupliqué, ID manquant. Les colonnes A→I ne sont jamais modifiées par la plateforme : corrigez-les à la source (IMPORTRANGE).</p>
-        <div id="anomaliesSummary" style="margin-bottom:12px"></div>
-        <div class="filters"><select id="anomFilter"><option value="">Toutes les anomalies</option><option value="Photo absente">Photo absente</option><option value="inaccessible">Photo inaccessible (testée)</option><option value="Qté vide">Qté vide</option><option value="Erreur">Erreur de formule</option><option value="antérieure">Dates incohérentes</option><option value="N°OF">N°OF vide / dupliqué</option><option value="ID manquant">ID manquant</option></select>
-        <button class="btn" id="testPhotosBtn">📷 Tester l'affichage des photos (échantillon visible)</button></div>
-        <div id="anomaliesList"></div>
-        <div class="pager"><button class="btn" id="anomPrev">← Précédent</button><span id="anomPageInfo"></span><button class="btn" id="anomNext">Suivant →</button></div>
-      </div>
-      <div id="photoTestResult"></div>
-    </section>
+        <!-- ===== Recherche ===== -->
+        <section class="view" id="view-recherche">
+          <div class="panel">
+            <h3>Recherche instantanée (tolérante aux accents et aux mots partiels)</h3>
+            <div class="searchbar"><div class="q"><input type="search" id="searchQ" placeholder="ARTICLE, BCI, N°OF, couleur, ouvrier…"></div>
+              <button class="btn" id="exportExcelBtn">⬇ Export Excel</button>
+              <button class="btn" id="exportPdfBtn">⬇ Export PDF (impression)</button></div>
+            <div class="filters">
+              <select id="fAtelier"><option value="">Atelier : tous</option></select>
+              <select id="fStatut"><option value="">Statut : tous</option><option>Non planifié</option><option>Planifié</option><option>En cours</option><option>Bloqué</option><option>Terminé</option><option>Sorti</option><option>Exporté</option></select>
+              <select id="fTole"><option value="">Tôle : toutes</option><option>Oui</option><option>Non</option><option>En cours</option></select>
+              <select id="fCouleur"><option value="">Couleur : toutes</option></select>
+              <select id="fSemaine"><option value="">Semaine prévue : toutes</option></select>
+              <input type="date" id="fDateDebut" title="Date exigée du">
+              <input type="date" id="fDateFin" title="Date exigée au">
+              <label class="checkrow"><input type="checkbox" id="fRetard"> En retard uniquement</label>
+            </div>
+            <p class="small muted" id="searchSummary"></p>
+            <div class="tblwrap"><table class="tbl" id="tblSearch"><thead><tr>
+              <th></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Tôle</th><th>Statut</th><th></th>
+            </tr></thead><tbody></tbody></table></div>
+            <div class="pager"><button class="btn" id="searchPrev">← Précédent</button><span id="searchPageInfo"></span><button class="btn" id="searchNext">Suivant →</button></div>
+          </div>
+        </section>
 
-    <!-- ===== Paramètres (admin) ===== -->
-    <section class="view" id="view-params">
-      <div class="panel">
-        <h3>⚙ Paramètres — ateliers, ouvriers, codes d'accès</h3>
-        <p class="small muted">Lus en priorité depuis la feuille <b>CODES_ACCES</b> du Sheet (un code par personne — modifiable directement dans le Sheet via la fonction <i>setupCodesSheet</i>), sinon depuis les <b>Script Properties</b>. Jamais dans GitHub. Un atelier peut être choisi comme intervenant (sous-traitance interne), ainsi que <b>TOLE</b> et <b>LASER</b> : ils apparaissent automatiquement dans les listes d'ouvriers.</p>
-        <label class="f">Ateliers (un par ligne)</label>
-        <textarea id="paramAteliers" rows="6"></textarea>
-        <div id="paramWorkersZone"></div>
-        <h3 style="margin-top:20px">Codes d'accès</h3>
-        <div class="rowflex">
-          <div><label class="f">Code administrateur</label><input type="text" id="paramCodeAdmin"></div>
-          <div><label class="f">Code visiteur</label><input type="text" id="paramCodeVisiteur"></div>
-        </div>
-        <div id="paramAtelierCodes"></div>
-        <button class="btn primary big" id="paramSaveBtn" style="margin-top:14px">Enregistrer les paramètres</button>
-        <hr style="border-color:var(--line);margin:20px 0">
-        <h3>Maintenance des identifiants</h3>
-        <p class="small muted">Si de nouvelles lignes arrivent en fin de DONNE (source IMPORTRANGE), générez leurs ID ici. ⚠ Si la source est triée ou des lignes sont insérées au milieu, les ID existants peuvent ne plus correspondre : ne le faites pas sur DONNE, corrigez la source.</p>
-        <button class="btn warn" id="genIdsBtn">Générer les ID manquants</button>
-        <span class="small muted" id="genIdsMsg"></span>
-      </div>
-    </section>
-  </main>
-  <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 1.0 — PWA installable, fonctionne sur PC, tablette et téléphone.</footer>
+        <!-- ===== Analyses (admin) ===== -->
+        <section class="view" id="view-analyses">
+          <div class="kpi-strip" id="analyseKpis"></div>
+          <div class="panel"><h3>Comparaison des ateliers</h3><div class="tblwrap"><table class="tbl" id="tblAnalyseAteliers"></table></div>
+            <p class="small muted">Respect des semaines : fabrication terminée au plus tard dans la semaine de fin prévue. Activité ouvrier : un travail partagé compte en fraction (1/n) par personne, jamais en entier pour chacun.</p></div>
+          <div class="grid2">
+            <div class="panel"><h3>Répartition des statuts</h3><div id="repStatutsAnalyse"></div></div>
+            <div class="panel"><h3>Motifs de blocage les plus fréquents</h3><div id="repBlocages"></div></div>
+            <div class="panel" style="grid-column:1/-1"><h3>Activité par ouvrier (équivalent pondéré)</h3><div class="tblwrap" style="max-height:420px"><table class="tbl" id="tblOuvriers"></table></div></div>
+          </div>
+        </section>
+
+        <!-- ===== Anomalies & photos ===== -->
+        <section class="view" id="view-anomalies">
+          <div class="panel"><h3>⚠ Anomalies détectées dans DONNE</h3>
+            <p class="small muted">Photo absente ou inaccessible, quantité vide, erreurs de formule (#VALEUR!…), date d'export antérieure de plusieurs mois à la date exigée, N°OF vide ou dupliqué, ID manquant. Les colonnes A→I ne sont jamais modifiées par la plateforme : corrigez-les à la source (IMPORTRANGE).</p>
+            <div id="anomaliesSummary" style="margin-bottom:12px"></div>
+            <div class="filters"><select id="anomFilter"><option value="">Toutes les anomalies</option><option value="Photo absente">Photo absente</option><option value="inaccessible">Photo inaccessible (testée)</option><option value="Qté vide">Qté vide</option><option value="Erreur">Erreur de formule</option><option value="antérieure">Dates incohérentes</option><option value="N°OF">N°OF vide / dupliqué</option><option value="ID manquant">ID manquant</option></select>
+            <button class="btn" id="testPhotosBtn">📷 Tester l'affichage des photos (échantillon visible)</button></div>
+            <div id="anomaliesList"></div>
+            <div class="pager"><button class="btn" id="anomPrev">← Précédent</button><span id="anomPageInfo"></span><button class="btn" id="anomNext">Suivant →</button></div>
+          </div>
+          <div id="photoTestResult"></div>
+        </section>
+
+        <!-- ===== Paramètres (admin) ===== -->
+        <section class="view" id="view-params">
+          <div class="panel">
+            <h3>⚙ Paramètres — ateliers, ouvriers, codes d'accès</h3>
+            <p class="small muted">Lus en priorité depuis la feuille <b>CODES_ACCES</b> du Sheet (un code par personne — modifiable directement dans le Sheet via la fonction <i>setupCodesSheet</i>), sinon depuis les <b>Script Properties</b>. Jamais dans GitHub. Un atelier peut être choisi comme intervenant (sous-traitance interne), ainsi que <b>TOLE</b> et <b>LASER</b> : ils apparaissent automatiquement dans les listes d'ouvriers.</p>
+            <label class="f">Ateliers (un par ligne)</label>
+            <textarea id="paramAteliers" rows="6"></textarea>
+            <div id="paramWorkersZone"></div>
+            <h3 style="margin-top:20px">Codes d'accès</h3>
+            <div class="rowflex">
+              <div><label class="f">Code administrateur</label><input type="text" id="paramCodeAdmin"></div>
+              <div><label class="f">Code visiteur</label><input type="text" id="paramCodeVisiteur"></div>
+            </div>
+            <div id="paramAtelierCodes"></div>
+            <button class="btn primary big" id="paramSaveBtn" style="margin-top:14px">Enregistrer les paramètres</button>
+            <hr style="border-color:var(--line);margin:20px 0">
+            <h3>Maintenance des identifiants</h3>
+            <p class="small muted">Si de nouvelles lignes arrivent en fin de DONNE (source IMPORTRANGE), générez leurs ID ici. ⚠ Si la source est triée ou des lignes sont insérées au milieu, les ID existants peuvent ne plus correspondre : ne le faites pas sur DONNE, corrigez la source.</p>
+            <button class="btn warn" id="genIdsBtn">Générer les ID manquants</button>
+            <span class="small muted" id="genIdsMsg"></span>
+          </div>
+        </section>
+      </main>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 2.0 — PWA installable, fonctionne sur PC, tablette et téléphone.</footer>
+    </div>
+  </div>
 </div>
 
 <!-- Fiche article / modale générique -->
