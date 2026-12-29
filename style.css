@@ -575,3 +575,33 @@ body.print-plan #printArea{display:block;--ink:#000;color:#000}#printArea table{
   #printArea img{max-width:100%}
   .sidebar,.topbar,.topbar2,.mainnav,.modal-back,.lightbox,#toast{display:none!important}
 }
+
+
+/* ========================================================================
+   v7.4 — Tableau atelier façon Recherche, N°OF en tête, photos d'impression
+   ======================================================================== */
+.of-cell{font-weight:800;white-space:nowrap;color:var(--navy)}
+[data-theme="dark"] .of-cell{color:#7fd1e8}
+.print-photo{width:58px;height:44px;object-fit:contain;border:1px solid #888;background:#fff;vertical-align:middle}
+.btn.sm{padding:5px 9px;min-height:0;font-size:.8rem;display:inline-flex;align-items:center}
+.btn.sm .ico{margin-right:4px;width:14px;height:14px}
+.atelier-tblwrap{max-height:none}
+.atelier-tbl td{vertical-align:middle}
+.atelier-tbl .mini-photo{width:64px;height:48px}
+.atelier-tbl select.js-soudure,.atelier-tbl select.js-dressage{min-width:118px;width:100%}
+.atelier-tbl select.st-ok{background:#d9f2e3!important;border-color:#15803d;color:#14532d}
+.atelier-tbl select.st-warn{background:#fef3c7!important;border-color:#b45309;color:#78350f}
+.atelier-tbl select.st-bad{background:#fee2e2!important;border-color:#dc2626;color:#7f1d1d}
+.acard select.st-ok,.acard select.st-warn,.acard select.st-bad{background:#d9f2e3}
+.acard select.st-warn{background:#fef3c7!important}
+.acard select.st-bad{background:#fee2e2!important}
+.atelier-tbl .dd{margin:0;min-width:150px;max-width:210px}
+.atelier-tbl .dd summary{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:7px 8px}
+.atelier-tbl .qtefab-in{width:66px}
+.atelier-tbl .remarque-in{width:132px}
+.atelier-actions{display:flex;flex-wrap:wrap;gap:4px;min-width:196px}
+.atelier-actions .js-save{background:var(--navy)!important;color:#fff!important;border-color:var(--navy)!important}
+@media print{
+  #printArea .print-photo{width:56px;height:42px;object-fit:contain;border:1px solid #888;background:#fff}
+  #printArea td.of-cell{color:#000}
+}

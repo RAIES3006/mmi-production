@@ -55,7 +55,7 @@
         <button data-view="dashboard"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg></span><span class="nav-label">Direction</span><span class="nav-count hidden" data-count-for="dashboard"></span></button>
         <button data-view="planif" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg></span><span class="nav-label">Planification</span><span class="nav-count hidden" data-count-for="planif"></span></button>
         <span id="sideAteliers" style="display:contents"></span>
-        <button data-view="atelier" data-atelier="__LASER_OP__" data-role="admin,atelier"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zap"/></svg></span><span class="nav-label">Cintrage et soudure laser</span><span class="nav-count hidden" data-count-for="laser"></span></button>
+        <button data-view="atelier" data-atelier="__LASER_OP__" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zap"/></svg></span><span class="nav-label">Cintrage et soudure laser</span><span class="nav-count hidden" data-count-for="laser"></span></button>
         <button data-view="recherche"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-search"/></svg></span><span class="nav-label">Recherche</span></button>
         <button data-view="analyses" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-trending"/></svg></span><span class="nav-label">Analyses</span><span class="nav-count hidden" data-count-for="analyses"></span></button>
         <button data-view="anomalies" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-alert"/></svg></span><span class="nav-label">Anomalies &amp; photos</span><span class="nav-count hidden" data-count-for="anomalies"></span></button>
@@ -108,7 +108,7 @@
             </div>
           </div>
           <div class="panel"><h3>Tous les articles en retard — date exigée dépassée, pas encore exportés</h3>
-            <div class="tblwrap"><table class="tbl" id="tblRetards"><thead><tr><th>Photo</th><th>Article</th><th>BCI</th><th>N°OF</th><th>Atelier</th><th>Date exigée</th><th>Retard</th><th>Statut</th></tr></thead><tbody></tbody></table></div>
+            <div class="tblwrap"><table class="tbl" id="tblRetards"><thead><tr><th>Photo</th><th>N°OF</th><th>Article</th><th>BCI</th><th>Atelier</th><th>Date exigée</th><th>Retard</th><th>Statut</th></tr></thead><tbody></tbody></table></div>
           </div>
         </section>
 
@@ -151,7 +151,7 @@
         <!-- ===== Atelier (chef) ===== -->
         <section class="view" id="view-atelier">
           <h2 style="margin:4px 0 2px" id="atelierTitle">Mon atelier</h2>
-          <p class="small muted" id="atelierSub">Grands boutons, pensé pour téléphone et tablette. En cas de coupure réseau, vos saisies sont conservées et envoyées dès le retour de la connexion.</p>
+          <p class="small muted" id="atelierSub">Tableau de saisie rapide de l’atelier (comme la Recherche : petite photo, N°OF, article…) — soudure, assembleurs, soudeurs et dressage se règlent directement dans le tableau. Basculez en « Cartes » pour la vue détaillée. En cas de coupure réseau, vos saisies sont conservées et envoyées dès le retour de la connexion.</p>
           <div id="atelierSwitchZone"></div>
           <div class="tabs-atelier" id="atelierTabs">
             <button data-tab="todo">À démarrer<span class="cnt" data-c="todo">0</span></button>
@@ -184,7 +184,7 @@
             </div>
             <p class="small muted" id="searchSummary"></p>
             <div class="tblwrap"><table class="tbl" id="tblSearch"><thead><tr>
-              <th></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Tôle</th><th>Statut</th><th></th>
+              <th></th><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Tôle</th><th>Statut</th><th></th>
             </tr></thead><tbody></tbody></table></div>
             <div class="pager"><button class="btn" id="searchPrev">← Précédent</button><span id="searchPageInfo"></span><button class="btn" id="searchNext">Suivant →</button></div>
           </div>
@@ -241,7 +241,7 @@
       </main>
     </div>
   </div>
-      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.3.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée.</footer>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.4.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée.</footer>
 </div>
 
 <!-- Fiche article / modale générique -->

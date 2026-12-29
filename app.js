@@ -46,7 +46,7 @@ const state = {
   planSelected: new Set(), planCell: null,
   photoCache: new Map(), photoInaccessible: new Set(),
   settings: null, loadedAt: null, workersDetail: null,
-  atelierView: (() => { try { return localStorage.getItem('mmiAtelierView') === 'list' ? 'list' : 'grid'; } catch (e) { return 'grid'; } })()
+  atelierView: (() => { try { return localStorage.getItem('mmiAtelierView2') === 'grid' ? 'grid' : 'list'; } catch (e) { return 'list'; } })()
 };
 
 /* ---------------- Dates / semaines ---------------- */
@@ -208,6 +208,12 @@ function photoImgHTML(a, cls, sizeLabel) {
   if (!a.photoUrl && !fid) return '<div class="ph-fallback ' + (cls || '') + '"><br>Sans photo</div>';
   return '<img class="js-photo ' + (cls || '') + '" data-sz="300" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') +
     '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article || a.bci || '') + '" alt="Photo ' + esc(a.article || '') + '" loading="lazy">';
+}
+function printPhotoHTML(a) {
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  if (!fid && !a.photoUrl) return '—';
+  const src = fid ? ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w240') : a.photoUrl;
+  return '<img class="print-photo" src="' + esc(src) + '" alt="" loading="eager">';
 }
 async function openLightbox(a) {
   const fid = a.photoFileId || extractFileId(a.photoUrl);
@@ -433,6 +439,7 @@ function visibleViews() {
 }
 function showView(v) {
   if (v === 'anomalies' && state.profile && state.profile.role !== 'admin') v = 'atelier'; // v7.3 : garde intégrée (avant : réécriture globale en fin de fichier)
+  if (v === 'atelier' && state.profile && state.profile.role === 'atelier') state.atelierCourant = state.profile.atelier; // v7.4 : pas de vue laser pour les chefs
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $$('#mainNav button').forEach(b => { let act = b.dataset.view === v; if (act && v === 'atelier' && b.dataset.atelier) act = b.dataset.atelier === (state.atelierCourant || ''); b.classList.toggle('active', act); if(act) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
@@ -474,7 +481,7 @@ function buildSideAteliers() {
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412'];
   const ats = (state.ateliers || []).filter(at => !isLaserAtelier(at)).filter(at => role !== 'atelier' || (state.profile && state.profile.atelier === at));
   zone.innerHTML = ats.map((at, i) => '<button data-view="atelier" data-role="admin,atelier" data-atelier="' + esc(at) + '"><span class="nav-ico" style="color:' + palette[i % palette.length] + '">' + ico('factory') + '</span><span class="nav-label">' + esc(at) + '</span><span class="nav-count hidden" data-count-for="atelier:' + esc(at) + '"></span></button>').join('');
-  $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.pages.atelier = 1; showView('atelier'); });
+  $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; showView('atelier'); });
 }
 function svcStats(list) {
   return { total: list.length, done: list.filter(a => ['Terminé', 'Sorti', 'Exporté'].includes(a.statut || computeStatut(a))).length, late: list.filter(isLate).length };
@@ -504,7 +511,7 @@ function renderPortail() {
     const s = svcStats(A.filter(a => a.atelier === at));
     cards.push(svcCard(palette[i % palette.length], at, 'Suivi des travaux de cet atelier.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:' + at, 'factory'));
   });
-  if (role !== 'visiteur') {
+  if (role === 'admin') {
     const s = svcStats(A.filter(a => a.laser === 'Oui' || isLaserAtelier(a.atelier)));
     cards.push(svcCard('#334155', 'Cintrage et soudure laser', 'Opération transversale : articles marqués « Oui » et leurs semaines laser.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:__LASER_OP__', 'zap'));
   }
@@ -519,7 +526,7 @@ function renderPortail() {
   $('#svcGrid').innerHTML = cards.join('');
   $$('#svcGrid [data-open]').forEach(b => b.onclick = () => {
     const o = b.dataset.open;
-    if (o.indexOf('atelier:') === 0) { state.atelierCourant = o.slice(8); state.pages.atelier = 1; showView('atelier'); }
+    if (o.indexOf('atelier:') === 0) { state.atelierCourant = o.slice(8); state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; showView('atelier'); }
     else showView(o);
   });
 }
@@ -627,7 +634,7 @@ function renderDashboard() {
   $('#retardMoyen').textContent = retardMoyen == null ? '—' : retardMoyen + ' jours';
   const tb = $('#tblRetards tbody');
   tb.innerHTML = retards.slice().sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || '')).slice(0, 50).map(a =>
-    '<tr>' + '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><a href="#" data-fiche="' + esc(a.id) + '">' + esc(a.article) + '</a></td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + fmtFR(a.dateExigee) + '</td><td><b class="muted">' + (daysBetween(a.dateExigee, today) || 0) + ' j</b></td><td>' + statutBadge(a) + '</td></tr>'
+    '<tr>' + '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td><a href="#" data-fiche="' + esc(a.id) + '">' + esc(a.article) + '</a></td><td>' + esc(a.bci) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + fmtFR(a.dateExigee) + '</td><td><b class="muted">' + (daysBetween(a.dateExigee, today) || 0) + ' j</b></td><td>' + statutBadge(a) + '</td></tr>'
   ).join('') || '<tr><td colspan="8" class="muted">Aucun retard </td></tr>';
   observePhotos($('#view-dashboard'));
 }
@@ -839,13 +846,14 @@ function renderAtelier() {
   const role = state.profile.role;
   if (role === 'visiteur') return;
   if (!state.atelierCourant) state.atelierCourant = role === 'atelier' ? state.profile.atelier : state.ateliers[0];
+  if (role === 'atelier') { state.atelierCourant = state.profile.atelier; const _z = $('#atelierSwitchZone'); if (_z) _z.innerHTML = ''; } // v7.4 : chef = son atelier uniquement, aucun sélecteur laser
   $('#atelierTitle').textContent = (state.atelierCourant === '__LASER_OP__' ? 'Cintrage et soudure laser (opération)' : '' + state.atelierCourant) + (role === 'admin' ? ' (vue administr.)' : '');
   let switcher = '';
   if (role === 'admin') {
     switcher = '<div class="rowflex" style="margin-bottom:10px"><div><label class="f">Atelier affiché</label><select id="atelierSwitch">' +
       state.ateliers.map(a => '<option ' + (a === state.atelierCourant ? 'selected' : '') + '>' + esc(a) + '</option>').join('') + '<option value="__LASER_OP__" ' + (state.atelierCourant === '__LASER_OP__' ? 'selected' : '') + '>Cintrage et soudure laser (opération)</option>' + '</select></div></div>';
     const zone = $('#atelierSwitchZone'); if (zone) zone.innerHTML = switcher;
-    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.pages.atelier = 1; renderAtelier(); };
+    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; renderAtelier(); };
   }
   let mine = state.atelierCourant === '__LASER_OP__'
     ? state.articles.filter(a => a.laser === 'Oui' || isLaserAtelier(a.atelier))
@@ -855,8 +863,9 @@ function renderAtelier() {
   $$('#atelierTabs .cnt').forEach(el => el.textContent = counts[el.dataset.c] || 0);
   $$('#atelierTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.atelierTab));
   const q = normText($('#atelierSearch') ? $('#atelierSearch').value || '' : '');
+  const qTokens = q.split(/\s+/).filter(Boolean); // v7.4 : recherche par mots (comme la Recherche globale)
   let list = mine.filter(a => atelierTabOf(a) === state.atelierTab);
-  if (q) list = list.filter(a => normText([a.article, a.bci, a.of, a.couleur, a.assembleurs, a.soudeurs].join(' ')).includes(q));
+  if (qTokens.length) list = list.filter(a => { const hay = normText([a.article, a.bci, a.of, a.couleur, a.assembleurs, a.soudeurs, a.statut, a.tole, a.priorite, a.remarques].join(' ')); return qTokens.every(t => hay.includes(t)); });
   const prioRank = p => ({ 'Urgente': 0, 'Haute': 1, 'Normale': 2, 'Basse': 3 }[p] ?? 2);
   const sort = ($('#atelierSort') || {}).value || 'exigee';
   list.sort((x, y) => sort === 'prio' ? prioRank(x.priorite) - prioRank(y.priorite) : sort === 'article' ? normText(x.article).localeCompare(normText(y.article)) : (x.dateExigee || '9999').localeCompare(y.dateExigee || '9999'));
@@ -866,13 +875,19 @@ function renderAtelier() {
   const page = list.slice((state.pages.atelier - 1) * pageSize, state.pages.atelier * pageSize);
   $('#atelierPageInfo').textContent = 'Page ' + state.pages.atelier + ' / ' + totalPages + ' · ' + list.length + ' article(s)';
   const gridBtn = $('#viewGridBtn'), listBtn = $('#viewListBtn');
-  if (gridBtn) { gridBtn.classList.toggle('active', state.atelierView !== 'list'); gridBtn.onclick = () => { state.atelierView = 'grid'; try { localStorage.setItem('mmiAtelierView', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
-  if (listBtn) { listBtn.classList.toggle('active', state.atelierView === 'list'); listBtn.onclick = () => { state.atelierView = 'list'; try { localStorage.setItem('mmiAtelierView', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (gridBtn) { gridBtn.classList.toggle('active', state.atelierView !== 'list'); gridBtn.onclick = () => { state.atelierView = 'grid'; try { localStorage.setItem('mmiAtelierView2', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (listBtn) { listBtn.classList.toggle('active', state.atelierView === 'list'); listBtn.onclick = () => { state.atelierView = 'list'; try { localStorage.setItem('mmiAtelierView2', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
   const cont = $('#atelierCards');
-  cont.className = state.atelierView === 'list' ? 'cards list-mode' : 'cards grid-mode';
-  cont.innerHTML = page.map(a => state.atelierView === 'list' ? atelierRowHTML(a) : atelierCardHTML(a)).join('') ||
-    '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
+  cont.className = state.atelierView === 'list' ? 'atelier-table-mode' : 'cards grid-mode';
+  if (state.atelierView === 'list') {
+    cont.innerHTML = page.length
+      ? '<div class="tblwrap atelier-tblwrap"><table class="tbl atelier-tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th>Statut</th><th>Soudure</th><th>Nom des assembleurs</th><th>Nom des soudeurs</th><th>Dressage</th><th>Qté fab.</th><th>Remarques</th><th>Actions</th></tr></thead><tbody>' + page.map(atelierRowHTML).join('') + '</tbody></table></div>'
+      : '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
+  } else {
+    cont.innerHTML = page.map(atelierCardHTML).join('') || '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
+  }
   wireAtelierCards();
+  wireFicheButtons($('#atelierCards'));
   observePhotos($('#atelierCards'));
 }
 const OPS = [
@@ -880,6 +895,7 @@ const OPS = [
   { t: 'Soudure laser', f: ['Soudure laser', 'Semaine début laser', 'Semaine fin laser', 'Statut laser'], k: ['laser', 'laserDebut', 'laserFin', 'laserStatut'] }
 ];
 function laserCardBlockHTML(a) {
+  if (state.profile && state.profile.role === 'atelier') return ''; // v7.4 : blocs cintrage/laser masqués pour les chefs d'atelier
   const admin = state.profile && state.profile.role === 'admin';
   return OPS.map((o, i) => {
     const [on, d, f, st] = o.k.map(k => a[k] || ''), oui = on === 'Oui';
@@ -907,21 +923,40 @@ function atelierEditFieldsHTML(a) {
       '<button class="btn big js-save full primary">Enregistrer la saisie</button>' +
     '</div>';
 }
+
 function atelierRowHTML(a) {
-  const fid = a.photoFileId || extractFileId(a.photoUrl);
-  const photoBlock = fid || a.photoUrl
-    ? '<img class="js-photo" data-sz="300" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo ' + esc(a.article) + '">'
-    : '<div class="ph-empty"><br><b>Sans photo</b></div>';
-  return '<article class="acard row-card" data-card="' + esc(a.id) + '">' +
-    '<div class="ph row-ph">' + photoBlock + '</div>' +
-    '<div class="body row-body"><h4>' + esc(a.article || '(article sans désignation)') + ' ' + statutBadge(a) +
-      (normText(a.tole) === 'non' ? ' <span class="badge tole-non">Sans tôle</span>' : '') + laserBadgeHTML(a) + '</h4>' +
-    '<div class="row-meta"><span><b>BCI</b> ' + esc(a.bci) + '</span><span><b>N°OF</b> ' + esc(a.of || '—') + '</span><span><b>Qté</b> ' + esc(a.qte) + '</span><span><b>Couleur</b> ' + esc(a.couleur || '—') + '</span><span><b>Date exigée</b> ' + fmtFR(a.dateExigee) + '</span><span><b>Semaines</b> ' + esc(a.semDebut || '—') + ' → ' + esc(a.semFin || '—') + '</span><span><b>Tôle</b> ' + esc(a.tole || '—') + '</span>' + (a.laser === 'Oui' ? '<span><b>Laser</b> ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '') + '</div>' +
-    alertChips(a) +
-    '<details class="row-edit"><summary>Saisie atelier — soudure, dressage, ouvriers, quantités</summary>' +
-    atelierEditFieldsHTML(a) +
-    '</details></div></article>';
+  // v7.4 : ligne de tableau compacte façon « Recherche » — petite photo, N°OF d'abord,
+  // saisie directe dans le tableau (soudure / assembleurs / soudeurs / dressage, comme la feuille DONNE).
+  const stCls = v => v === 'Terminé' ? ' st-ok' : (v === 'Bloqué' ? ' st-bad' : (v === 'En cours' ? ' st-warn' : ''));
+  const selSoudure = '<select class="js-soudure' + stCls(a.soudure) + '" aria-label="Soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>';
+  const selDressage = '<select class="js-dressage' + stCls(a.dressage) + '" aria-label="Dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>';
+  const alerts = alertChips(a);
+  return '<tr class="acard" data-card="' + esc(a.id) + '">' +
+    '<td>' + photoImgHTML(a, 'mini-photo') + '</td>' +
+    '<td class="of-cell">' + esc(a.of || '—') + '</td>' +
+    '<td><a href="#" data-fiche="' + esc(a.id) + '"><b>' + esc(a.article || '(article sans désignation)') + '</b></a>' + (alerts ? '<br>' + alerts : '') + laserBadgeHTML(a) + '</td>' +
+    '<td>' + esc(a.bci || '—') + '</td>' +
+    '<td>' + esc(a.qte) + '</td>' +
+    '<td>' + esc(a.couleur || '—') + '</td>' +
+    '<td class="nowrap">' + fmtFR(a.dateExigee) + '</td>' +
+    '<td>' + (normText(a.tole) === 'non' ? '<span class="badge tole-non">Non</span>' : esc(a.tole || '—')) + '</td>' +
+    '<td>' + statutBadge(a) + '</td>' +
+    '<td>' + selSoudure + '</td>' +
+    '<td>' + chipsHTML(a, 'assembleurs', a.atelier || '') + '</td>' +
+    '<td>' + chipsHTML(a, 'soudeurs', a.atelier || '') + '</td>' +
+    '<td>' + selDressage + '</td>' +
+    '<td><input type="number" class="js-qtefab qtefab-in" min="0" step="1" value="' + esc(a.qteFabriquee != null && a.qteFabriquee !== '' ? a.qteFabriquee : '') + '" placeholder="—" aria-label="Quantité fabriquée"></td>' +
+    '<td><input type="text" class="js-remarques remarque-in" value="' + esc(a.remarques || '') + '" placeholder="Remarques…" aria-label="Remarques"></td>' +
+    '<td><div class="atelier-actions">' +
+      '<button type="button" class="btn sm ok js-start">' + ico('play') + '<span>Démarrer</span></button>' +
+      '<button type="button" class="btn sm warn js-block">Bloquer</button>' +
+      '<button type="button" class="btn sm js-finish">Terminer</button>' +
+      '<button type="button" class="btn sm js-out">Sortie</button>' +
+      '<button type="button" class="btn sm primary js-save">Enregistrer</button>' +
+      '<button type="button" class="btn sm" data-fiche="' + esc(a.id) + '">Fiche</button>' +
+    '</div></td></tr>';
 }
+
 function atelierCardHTML(a) {
   const q = parseFloat(a.qte), qf = parseFloat(a.qteFabriquee);
   const pct = (!isNaN(q) && q > 0 && !isNaN(qf)) ? Math.min(100, Math.round(qf / q * 100)) : 0;
@@ -990,6 +1025,7 @@ async function saveArticle(id, fields, label, motif) {
 function wireAtelierCards() {
   $$('#atelierCards .acard').forEach(card => {
     const id = card.dataset.card;
+    card.querySelectorAll('.js-soudure,.js-dressage').forEach(sel => { const paint = () => { sel.classList.remove('st-ok','st-warn','st-bad'); if (sel.value === 'Terminé') sel.classList.add('st-ok'); else if (sel.value === 'Bloqué') sel.classList.add('st-bad'); else if (sel.value === 'En cours') sel.classList.add('st-warn'); }; paint(); sel.onchange = paint; });
     card.querySelectorAll('.js-chip').forEach(ch => ch.onclick = () => ch.classList.toggle('on'));
     const ph = card.querySelector('img.js-photo'); if (ph) ph.onclick = () => { const a = state.articles.find(x => x.id === id); if (a) openLightbox(a); };
     card.querySelector('.js-save').onclick = async () => {
@@ -1083,8 +1119,9 @@ function filteredSearch() {
 }
 function searchRowHTML(a) {
   return '<tr><td><input type="checkbox" class="searchCheck" data-id="' + esc(a.id) + '"></td><td>' + photoImgHTML(a, 'mini-photo') + '</td>' +
+    '<td class="of-cell">' + esc(a.of || '—') + '</td>' +
     '<td><a href="#" data-fiche="' + esc(a.id) + '"><b>' + esc(a.article) + '</b></a><br>' + alertChips(a) + '</td>' +
-    '<td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td>' +
+    '<td>' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td>' +
     '<td class="nowrap">' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || 'Non planifié') + '</td>' +
     '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : esc(a.tole || '—')) + '</td><td>' + statutBadge(a) + '</td>' +
     '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>';
@@ -1102,11 +1139,11 @@ function renderSearch() {
 }
 function exportExcel(list) {
   const visiteur = state.profile.role === 'visiteur';
-  const cols = ['BCI-Destination', 'N°OF', 'ARTICLE', 'Qte', 'Couleur / traitement', "Date exigée d'expédition", "Date réelle d'export", 'Présence de tôle', 'Atelier', 'Priorité', 'Semaine début', 'Semaine fin', 'Soudure laser', 'Sem. début laser', 'Sem. fin laser', 'Soudure', 'Dressage', 'Date début réelle', 'Date fin réelle', 'Date sortie atelier', 'Qté fabriquée', 'Fabrication terminée', 'Statut'];
+  const cols = ['N°OF', 'BCI-Destination', 'ARTICLE', 'Qte', 'Couleur / traitement', "Date exigée d'expédition", "Date réelle d'export", 'Présence de tôle', 'Atelier', 'Priorité', 'Semaine début', 'Semaine fin', 'Soudure laser', 'Sem. début laser', 'Sem. fin laser', 'Soudure', 'Dressage', 'Date début réelle', 'Date fin réelle', 'Date sortie atelier', 'Qté fabriquée', 'Fabrication terminée', 'Statut'];
   if (!visiteur) cols.push('Assembleurs', 'Soudeurs', 'Remarques');
   const cell = v => '<Cell><Data ss:Type="String">' + esc(v == null ? '' : v) + '</Data></Cell>';
   const rows = list.map(a => {
-    const vals = [a.bci, a.of, a.article, a.qte, a.couleur, fmtFR(a.dateExigee), fmtFR(a.dateExport), a.tole, a.atelier, a.priorite, a.semDebut, a.semFin, a.laser, a.laserDebut, a.laserFin, a.soudure, a.dressage, fmtFR(a.dateDebut), fmtFR(a.dateFin), fmtFR(a.dateSortie), a.qteFabriquee, a.fabTerminee, a.statut || computeStatut(a)];
+    const vals = [a.of, a.bci, a.article, a.qte, a.couleur, fmtFR(a.dateExigee), fmtFR(a.dateExport), a.tole, a.atelier, a.priorite, a.semDebut, a.semFin, a.laser, a.laserDebut, a.laserFin, a.soudure, a.dressage, fmtFR(a.dateDebut), fmtFR(a.dateFin), fmtFR(a.dateSortie), a.qteFabriquee, a.fabTerminee, a.statut || computeStatut(a)];
     if (!visiteur) vals.push(a.assembleurs, a.soudeurs, a.remarques);
     return '<Row>' + vals.map(cell).join('') + '</Row>';
   }).join('');
@@ -1117,9 +1154,9 @@ function exportExcel(list) {
 function exportPdf(list) {
   const visiteur = state.profile.role === 'visiteur';
   const rows = list.slice(0, 500).map(a =>
-    '<tr><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + esc(a.statut || computeStatut(a)) + '</td>' + (visiteur ? '' : '<td>' + esc(a.assembleurs) + '</td><td>' + esc(a.soudeurs) + '</td>') + '</tr>').join('');
+    '<tr><td>' + printPhotoHTML(a) + '</td><td><b>' + esc(a.of || '—') + '</b></td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + esc(a.statut || computeStatut(a)) + '</td>' + (visiteur ? '' : '<td>' + esc(a.assembleurs) + '</td><td>' + esc(a.soudeurs) + '</td>') + '</tr>').join('');
   $('#printArea').innerHTML = '<div class="print-head"><img src="assets/logo.png" alt="MMI"><div><h2>MMI — Moderne Métal International</h2><p>Export du ' + fmtFR(todayISO()) + ' · ' + list.length + ' article(s)' + (list.length > 500 ? ' · 500 premiers affichés ci-dessous' : '') + '</p></div></div>' +
-    '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:11px"><thead><tr><th>BCI</th><th>N°OF</th><th>ARTICLE</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Statut</th>' + (visiteur ? '' : '<th>Assembleurs</th><th>Soudeurs</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>';
+    '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:11px"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Statut</th>' + (visiteur ? '' : '<th>Assembleurs</th><th>Soudeurs</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>';
   doPrint(null, '');
 }
 function downloadBlob(blob, name) {
@@ -1405,8 +1442,8 @@ function renderAnomalies() {
   state.pages.anom = Math.min(state.pages.anom, totalPages);
   const page = list.slice((state.pages.anom - 1) * PAGE, state.pages.anom * PAGE);
   $('#anomPageInfo').textContent = 'Page ' + state.pages.anom + ' / ' + totalPages + ' · ' + list.length + ' article(s) avec anomalie';
-  $('#anomaliesList').innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Atelier</th><th>Anomalies</th><th></th></tr></thead><tbody>' +
-    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
+  $('#anomaliesList').innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Atelier</th><th>Anomalies</th><th></th></tr></thead><tbody>' +
+    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
     (page.length ? '' : '<tr><td colspan="8" class="muted">Aucune anomalie pour ce filtre </td></tr>') + '</tbody></table></div>';
   wireFicheButtons($('#view-anomalies'));
   observePhotos($('#view-anomalies'));
@@ -1533,7 +1570,7 @@ function init() {
   // Atelier
   $$('#atelierTabs button').forEach(b => b.onclick = () => { state.atelierTab = b.dataset.tab; state.pages.atelier = 1; renderAtelier(); });
   $('#atelierSearch').addEventListener('input', () => { state.pages.atelier = 1; renderAtelier(); });
-  $('#atelierSort').onchange = () => renderAtelier();
+  $('#atelierSort').onchange = () => { state.pages.atelier = 1; renderAtelier(); };
   $('#atelierPrev').onclick = () => { if (state.pages.atelier > 1) { state.pages.atelier--; renderAtelier(); } };
   $('#atelierNext').onclick = () => { state.pages.atelier++; renderAtelier(); };
   // Anomalies
@@ -1650,8 +1687,8 @@ function planTable(at) {
     .map(a => [at === 'Cintrage' ? opWeek(a, a.cintrageDebut) : at === 'Soudure laser' ? opWeek(a, a.laserDebut) : weekOfArticle(a), a])
     .filter(r => !['Sorti', 'Exporté'].includes(r[1].statut)).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
   return '<div class="print-head"><img src="assets/logo.png" alt="MMI"><div><h2>Planning — ' + esc(at) + '</h2><p>Édité le ' + fmtFR(todayISO()) + ' · ' + rows.length + ' article(s) · Moderne Métal International</p></div></div><table class="tbl"><thead><tr>' +
-    ['Semaine', 'Article', 'BCI', 'N°OF', 'Qté', 'Couleur', 'Date exigée', 'Cintrage', 'Soudure laser', 'Statut'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
-    rows.map(([w, a]) => '<tr>' + [w || '—', a.article, a.bci, a.of || '—', a.qte, a.couleur || '—', fmtFR(a.dateExigee), a.cintrage === 'Oui' ? 'OUI' : 'NON', a.laser === 'Oui' ? 'OUI' : 'NON', a.statut || computeStatut(a)].map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    ['Photo', 'N°OF', 'Semaine', 'Article', 'BCI', 'Qté', 'Couleur', 'Date exigée', 'Cintrage', 'Soudure laser', 'Statut'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(([w, a]) => '<tr><td>' + printPhotoHTML(a) + '</td><td><b>' + esc(a.of || '—') + '</b></td>' + [w || '—', a.article, a.bci, a.qte, a.couleur || '—', fmtFR(a.dateExigee), a.cintrage === 'Oui' ? 'OUI' : 'NON', a.laser === 'Oui' ? 'OUI' : 'NON', a.statut || computeStatut(a)].map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 }
 function doPrint(html, mode) {
   const pa = $('#printArea'); if (!pa) { window.print(); return; }
@@ -1661,7 +1698,11 @@ function doPrint(html, mode) {
   document.body.classList.add(mode === 'fiche' ? 'printing-fiche' : 'printing');
   const done = () => { document.body.classList.remove('printing', 'printing-fiche', 'print-plan'); };
   window.addEventListener('afterprint', done, { once: true });
-  setTimeout(() => { window.print(); setTimeout(done, 800); }, mode === 'fiche' ? 300 : 120);
+  const pendingImgs = Array.from(pa.querySelectorAll('img')).filter(im => !im.complete);
+  const imgsReady = pendingImgs.length
+    ? Promise.race([Promise.all(pendingImgs.map(im => new Promise(res => { im.addEventListener('load', res, { once: true }); im.addEventListener('error', res, { once: true }); }))), new Promise(res => setTimeout(res, 1800))])
+    : Promise.resolve();
+  imgsReady.then(() => setTimeout(() => { window.print(); setTimeout(done, 800); }, mode === 'fiche' ? 200 : 80));
 }
 function printArea(html) { doPrint(html, ''); }
 window.addEventListener('afterprint', () => document.body.classList.remove('printing', 'printing-fiche', 'print-plan'));
