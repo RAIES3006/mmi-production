@@ -376,9 +376,7 @@ async function loadData(silent) {
     if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
     state.loadedAt = r.serverTime || new Date().toISOString();
     $('#apiBanner').classList.add('hidden');
-    if (r.importDetected && state.profile && state.profile.role === 'admin') {
-      showApiBanner('⚠ Feuille <b>DONNE</b> alimentée par IMPORTRANGE : ne triez pas DONNE et n\'insérez pas de lignes au milieu (les ID risqueraient de ne plus suivre les articles). Ajouts en fin de source uniquement, puis « Générer les ID manquants » dans Paramètres.');
-    }
+    // (Bandeau IMPORTRANGE supprimé à la demande de l'utilisateur)
     updateMeta(); buildFilterOptions(); renderAll(); renderQueueBanner();
     return true;
   } catch (e) {
@@ -410,12 +408,29 @@ function showView(v) {
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $$('#mainNav button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  const _lbl = { dashboard:'Tableau de bord', planif:'Planification', atelier:'Mon atelier', recherche:'Recherche', analyses:'Analyses', anomalies:'Anomalies & photos', params:'Paramètres' };
+  const _bc = $('#breadcrumb'); if (_bc) _bc.innerHTML = 'MMI Production <span style="margin:0 6px">/</span> <b>' + (_lbl[v] || v) + '</b>';
   renderAll(); window.scrollTo({ top: 0 });
+}
+function updateNavCounts() {
+  const A = state.articles;
+  const c = st => A.filter(a => (a.statut || computeStatut(a)) === st).length;
+  const retards = A.filter(isLate).length;
+  const set = (k, v) => { const el = document.querySelector('[data-count-for="' + k + '"]'); if (!el) return; el.textContent = v; el.classList.toggle('hidden', !v); };
+  set('dashboard', retards); set('planif', c('Non planifié')); set('atelier', c('Planifié'));
+  set('analyses', retards); set('anomalies', A.filter(a => (a.alertes || []).length).length);
+  const ab = $('#alertsCount');
+  if (ab) { const n = retards + c('Bloqué'); ab.textContent = n; ab.classList.toggle('hidden', !n); }
 }
 function renderAll() {
   if (!state.profile) return;
   visibleViews();
   $('#profilBadge').textContent = state.profile.label || state.profile.role;
+  const _roleLbl = state.profile.role === 'admin' ? 'Administrateur' : state.profile.role === 'atelier' ? 'Chef d’atelier' : 'Visiteur';
+  const _pr = $('#profilRole'); if (_pr) _pr.textContent = _roleLbl;
+  const _av = $('#profilAvatar');
+  if (_av) _av.textContent = (state.profile.label || 'MMI').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'MMI';
+  updateNavCounts();
   ({ dashboard: renderDashboard, planif: renderPlanif, atelier: renderAtelier,
      recherche: renderSearch, analyses: renderAnalyses, anomalies: renderAnomalies, params: renderParams })[state.view]?.();
   observePhotos(document);
@@ -440,19 +455,78 @@ function qtyBy(list, keyFn) {
 /* ---------------- Tableau de bord ---------------- */
 function renderDashboard() {
   const A = state.articles, today = todayISO();
-  const c = s => A.filter(a => (a.statut || computeStatut(a)) === s).length;
+  const c = st => A.filter(a => (a.statut || computeStatut(a)) === st).length;
   const retards = A.filter(isLate);
   const exportes = A.filter(a => a.dateExport);
   const otd = exportes.length ? exportes.filter(a => a.dateExport <= a.dateExigee).length / exportes.length * 100 : null;
   const retardsJ = exportes.map(a => daysBetween(a.dateExigee, a.dateExport)).filter(x => x != null && x > 0);
-  const retardMoyen = retardsJ.length ? Math.round(retardsJ.reduce((s, x) => s + x, 0) / retardsJ.length) : null;
-  const stats = [
-    ['', '📦 Articles chargés', A.length], ['info', '🗓 Planifiés', c('Planifié')],
-    ['', '🔧 En cours', c('En cours')], ['bad', '⛔ Bloqués', c('Bloqué')],
-    ['ok', '✅ Terminés', c('Terminé') + c('Sorti')], ['info', '🚢 Exportés', c('Exporté')],
-    ['bad', '⏰ En retard', retards.length]
-  ];
-  $('#statsCards').innerHTML = stats.map(s => '<div class="stat ' + s[0] + '"><div class="n">' + s[2] + '</div><div class="l">' + s[1] + '</div></div>').join('');
+  const retardMoyen = retardsJ.length ? Math.round(retardsJ.reduce((x, y) => x + y, 0) / retardsJ.length) : null;
+  const qDemandee = A.reduce((x, a) => x + (parseFloat(a.qte) || 0), 0);
+  const qExportee = exportes.reduce((x, a) => x + (parseFloat(a.qte) || 0), 0);
+  const tauxExport = qDemandee > 0 ? Math.round(qExportee / qDemandee * 100) : 0;
+  const bciSet = new Set(A.map(a => a.bci).filter(Boolean));
+  // Hero : taux global d'exportation (quantités) + chips
+  const hero = $('#heroPanel');
+  if (hero) hero.innerHTML =
+    '<h2>Vue consolidée de la production</h2>' +
+    '<p class="hero-sub">Vue d’ensemble de l’usine : statuts des articles, taux d’exportation, livraison à temps et articles à traiter en priorité. Les statuts et les taux sont calculés automatiquement, jamais saisis.</p>' +
+    '<div class="hero-chips">' +
+      '<span class="hchip"><b>' + A.length + '</b> articles</span>' +
+      '<span class="hchip"><b>' + exportes.length + '</b> exportés</span>' +
+      '<span class="hchip bad"><b>' + retards.length + '</b> en retard</span>' +
+      '<span class="hchip"><b>' + c('Bloqué') + '</b> bloqués</span>' +
+      '<span class="hchip"><b>' + isoWeekKey(new Date()) + '</b> · ' + fmtFR(today) + '</span>' +
+    '</div>' +
+    '<div class="gauge-wrap"><div>' +
+      '<div class="gauge-lab">Taux global d’exportation (quantités)</div>' +
+      '<div class="gauge-big">' + tauxExport + ' %</div>' +
+      '<div class="gauge-stats">' +
+        '<div><span>Quantité demandée</span><b>' + qDemandee + '</b></div>' +
+        '<div><span>Quantité exportée</span><b>' + qExportee + '</b></div>' +
+        '<div><span>Quantité restante</span><b>' + Math.max(0, qDemandee - qExportee) + '</b></div>' +
+        '<div><span>Articles en retard</span><b>' + retards.length + '</b></div>' +
+      '</div></div>' +
+      '<div><div class="gauge-track"><div class="gauge-fill" style="width:' + tauxExport + '%"></div></div>' +
+      '<div class="gauge-scale"><span>0</span><span>25</span><span>50</span><span>75</span><span>100 %</span></div>' +
+      '<p style="color:#b9d4de;font-size:.8rem;margin:8px 0 0">Livraison à temps (OF exportés à l’heure) : <b style="color:#fff">' + (otd == null ? '—' : otd.toFixed(1) + ' %') + '</b> · Retard moyen : <b style="color:#fff">' + (retardMoyen == null ? '—' : retardMoyen + ' jours') + '</b></p>' +
+    '</div></div>';
+  // Bandeau KPI
+  const strip = $('#kpiStrip');
+  if (strip) {
+    const cells = [
+      ['', A.length, 'Articles chargés'], ['', bciSet.size, 'Affaires BCI'],
+      ['info', c('Planifié'), 'Planifiés'], ['', c('En cours'), 'En cours'],
+      ['bad', c('Bloqué'), 'Bloqués'], ['ok', c('Terminé') + c('Sorti'), 'Terminés + sortis'],
+      ['info', exportes.length, 'Exportés'], ['bad', retards.length, 'En retard'],
+      ['ok', otd == null ? '—' : otd.toFixed(0) + ' %', 'Livraison à temps']
+    ];
+    strip.innerHTML = cells.map(x => '<div class="kpi-cell ' + x[0] + '"><div class="kn">' + x[1] + '</div><div class="kl">' + x[2] + '</div></div>').join('');
+  }
+  // À traiter en priorité : échéances ≤ 7 jours puis retards les plus anciens
+  const in7 = new Date(today + 'T12:00:00'); in7.setDate(in7.getDate() + 7);
+  const soon = A.filter(a => !a.dateExport && a.dateExigee && a.dateExigee >= today && parseISO(a.dateExigee) <= in7)
+    .sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || ''));
+  const lateSorted = retards.slice().sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || ''));
+  const priority = soon.concat(lateSorted.filter(a => !soon.includes(a))).slice(0, 8);
+  const pl = $('#priorityList');
+  if (pl) {
+    pl.innerHTML = priority.map(a => {
+      const late = isLate(a);
+      const dEl = late ? fmtFR(a.dateExigee) + ' · ' + (daysBetween(a.dateExigee, today) || 0) + ' j de retard' : 'exigé le ' + fmtFR(a.dateExigee);
+      const qf = parseFloat(a.qteFabriquee);
+      return '<button class="prio-item" data-fiche="' + esc(a.id) + '">' + photoImgHTML(a, 'mini-photo') +
+        '<span class="prio-main"><span class="prio-title">' + esc(a.article || '(sans désignation)') + '</span>' +
+        '<span class="prio-sub" style="display:block">' + esc(a.bci || '—') + ' · OF ' + esc(a.of || '—') + ' · Qté ' + esc(a.qte) + (!isNaN(qf) ? ' · fabriquée ' + esc(a.qteFabriquee) : '') + ' · ' + esc(a.couleur || '') + ' · ' + esc(a.atelier || 'Non planifié') + '</span></span>' +
+        '<span class="prio-right">' + statutBadge(a) + '<span class="prio-date' + (late ? ' late' : '') + '">' + dEl + '</span></span></button>';
+    }).join('') || '<p class="muted small">Aucune priorité immédiate 🎉</p>';
+    wireFicheButtons(pl);
+  }
+  // Répartition des statuts (barres horizontales type maquette)
+  const rs = $('#repStatuts');
+  if (rs) {
+    const order = ['Exporté', 'Sorti', 'Terminé', 'En cours', 'Bloqué', 'Planifié', 'Non planifié'];
+    rs.innerHTML = barsHTML(order.map(st => [st, c(st), c(st) + ' art.']).filter(e => e[1] > 0));
+  }
   const qAt = qtyBy(A, a => a.atelier || 'Non planifié');
   $('#repAtelier').innerHTML = barsHTML(countBy(A, a => a.atelier || 'Non planifié').slice(0, 8).map(([k, v]) => [k, v, v + ' art. · ' + (qAt.get(k) || 0) + ' qté']));
   $('#repCouleur').innerHTML = barsHTML(countBy(A, a => a.couleur || '(vide)').slice(0, 8).map(([k, v]) => [k, v, v + ' art.']));
@@ -464,7 +538,7 @@ function renderDashboard() {
   $('#tauxOTD').textContent = otd == null ? '—' : otd.toFixed(1) + ' % (' + exportes.filter(a => a.dateExport <= a.dateExigee).length + '/' + exportes.length + ')';
   $('#retardMoyen').textContent = retardMoyen == null ? '—' : retardMoyen + ' jours';
   const tb = $('#tblRetards tbody');
-  tb.innerHTML = retards.sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || '')).slice(0, 50).map(a =>
+  tb.innerHTML = retards.slice().sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || '')).slice(0, 50).map(a =>
     '<tr>' + '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><a href="#" data-fiche="' + esc(a.id) + '">' + esc(a.article) + '</a></td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + fmtFR(a.dateExigee) + '</td><td><b class="muted">' + (daysBetween(a.dateExigee, today) || 0) + ' j</b></td><td>' + statutBadge(a) + '</td></tr>'
   ).join('') || '<tr><td colspan="8" class="muted">Aucun retard 🎉</td></tr>';
   observePhotos($('#view-dashboard'));
@@ -835,39 +909,134 @@ function openConfirm(title, bodyHTML, okLabel, onOk) {
     '<div class="rowflex" style="margin-top:14px"><button class="btn big" data-close>Annuler</button><button class="btn primary big" id="confirmOk">' + esc(okLabel) + '</button></div>');
   $('#confirmOk').onclick = async () => { closeModal(); await onOk(); };
 }
+function ficheSteps(a) {
+  const stSoud = v => (v === 'Terminé') ? 'done' : (v === 'Sans soudure') ? 'skip' : (v === 'Bloqué') ? 'blocked' : (v === 'En cours') ? 'current' : 'todo';
+  const stDres = v => (v === 'Terminé') ? 'done' : (v === 'Sans dressage') ? 'skip' : (v === 'Bloqué') ? 'blocked' : (v === 'En cours') ? 'current' : 'todo';
+  return [
+    { label: 'Planifié', state: a.atelier ? 'done' : 'current', info: a.atelier ? (a.atelier + ' · ' + (a.semDebut || '—') + ' → ' + (a.semFin || '—')) : 'Aucun atelier affecté' },
+    { label: 'Démarré', state: a.dateDebut ? 'done' : (a.atelier ? 'current' : 'todo'), info: a.dateDebut ? fmtFR(a.dateDebut) : 'En attente de démarrage' },
+    { label: 'Soudure', state: stSoud(a.soudure), info: a.soudure || 'Non renseigné' },
+    { label: 'Dressage', state: stDres(a.dressage), info: a.dressage || 'Non renseigné' },
+    { label: 'Fabrication terminée', state: (a.fabTerminee === 'Oui' || a.dateFin) ? 'done' : (a.dateDebut ? 'current' : 'todo'), info: a.dateFin ? fmtFR(a.dateFin) : (a.fabTerminee || 'En cours') },
+    { label: 'Sortie atelier', state: a.dateSortie ? 'done' : (a.dateFin ? 'current' : 'todo'), info: a.dateSortie ? fmtFR(a.dateSortie) : '—' },
+    { label: 'Exporté', state: a.dateExport ? 'done' : (a.dateSortie ? 'current' : 'todo'), info: a.dateExport ? fmtFR(a.dateExport) : '—' }
+  ];
+}
+function printFiche(a) {
+  const role = state.profile.role;
+  const row = (k, v) => '<tr><td style="padding:5px 8px;border:1px solid #ccc;color:#555;background:#f3f4f6;width:34%">' + k + '</td><td style="padding:5px 8px;border:1px solid #ccc">' + (v === '' || v == null ? '—' : esc(v)) + '</td></tr>';
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  $('#printArea').innerHTML =
+    '<div style="font-family:Arial,sans-serif;color:#111">' +
+    '<img src="assets/logo.png" style="height:52px"><h1 style="font-size:20px;margin:8px 0 2px">Fiche article — ' + esc(a.article || '') + '</h1>' +
+    '<p style="color:#555;margin:0 0 12px">BCI ' + esc(a.bci || '—') + ' · N°OF ' + esc(a.of || '—') + ' · Qté ' + esc(a.qte) + ' · ' + esc(a.couleur || '') + ' · Statut : ' + esc(a.statut || computeStatut(a)) + '</p>' +
+    (fid ? '<p><img src="https://drive.google.com/thumbnail?id=' + esc(fid) + '&sz=w800" style="max-width:280px;border-radius:8px"></p>' : '') +
+    '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
+    row('BCI-Destination', a.bci) + row('N°OF', a.of) + row('Article', a.article) + row('Quantité / fabriquée', a.qte + ' / ' + (a.qteFabriquee || '—')) +
+    row('Couleur / traitement', a.couleur) + row('Présence de tôle', a.tole) + row('Atelier', a.atelier || 'Non planifié') + row('Priorité', a.priorite) +
+    row('Semaines prévues', (a.semDebut || '—') + ' → ' + (a.semFin || '—')) + row("Date exigée d'expédition", fmtFR(a.dateExigee)) + row("Date réelle d'export", fmtFR(a.dateExport)) +
+    row('Date début réelle', fmtFR(a.dateDebut)) + row('Date fin réelle', fmtFR(a.dateFin)) + row('Date sortie atelier', fmtFR(a.dateSortie)) +
+    (role !== 'visiteur' ? row('Soudure', a.soudure) + row('Dressage', a.dressage) + row('Assembleurs', a.assembleurs) + row('Soudeurs', a.soudeurs) + row('Remarques', a.remarques) : '') +
+    '</table>' +
+    (a.alertes && a.alertes.length ? '<h3>Alertes</h3><ul>' + a.alertes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
+    '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · ID interne : ' + esc(a.id || '—') + '</p></div>';
+  const pa = $('#printArea'); pa.classList.remove('hidden');
+  setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hidden'), 600); }, 250);
+}
 function openFiche(id) {
   const a = state.articles.find(x => x.id === id); if (!a) return;
   const role = state.profile.role;
-  const kv = (k, v) => '<dt>' + k + '</dt><dd>' + (v === '' || v == null ? '—' : esc(v)) + '</dd>';
+  const visiteur = role === 'visiteur';
+  const q = parseFloat(a.qte), qf = parseFloat(a.qteFabriquee);
+  const pct = (!isNaN(q) && q > 0 && !isNaN(qf)) ? Math.min(100, Math.round(qf / q * 100)) : 0;
+  const reste = (!isNaN(q) && !isNaN(qf)) ? Math.max(0, q - qf) : null;
+  const jRetard = isLate(a) ? (daysBetween(a.dateExigee, todayISO()) || 0) : 0;
+  const jRestants = (!a.dateExport && a.dateExigee && a.dateExigee >= todayISO()) ? daysBetween(todayISO(), a.dateExigee) : null;
   const fid = a.photoFileId || extractFileId(a.photoUrl);
+  const fld = (k, v) => '<div class="fld"><span>' + k + '</span><b>' + (v === '' || v == null ? '—' : esc(v)) + '</b></div>';
+  // Alertes enrichies (bannières colorées type maquette)
+  const alerts = [];
+  if (isLate(a)) alerts.push({ cls: 'err', txt: '⏰ Article en retard de ' + jRetard + ' jour(s) — date exigée ' + fmtFR(a.dateExigee) + ' dépassée, pas encore exporté.' });
+  if (normText(a.tole) === 'non') alerts.push({ cls: 'warn', txt: '⚠ Aucune tôle présente (Présence de tôle = Non) : la fabrication peut être bloquée.' });
+  (a.alertes || []).forEach(x => {
+    if (alerts.some(z => z.txt.includes(x))) return;
+    const cls = /erreur|antérieure|Photo absente/i.test(x) ? 'err' : /vidé|dupliqué|illisible/i.test(x) ? 'warn' : 'warn';
+    alerts.push({ cls: cls, txt: x.replace(/^/, '• ') });
+  });
+  const steps = ficheSteps(a);
+  const histLines = visiteur ? [] : String(a.historique || '').split('\n').map(x => x.trim()).filter(Boolean);
+  const histHTML = histLines.length
+    ? '<ul class="fhisto">' + histLines.map(line => {
+        const m = line.match(/^\[([^\]]+)\]\s*(.*)$/);
+        return '<li><span class="hdate">' + esc(m ? m[1] : '') + '</span><span class="htxt">' + esc(m ? m[2] : line) + '</span></li>';
+      }).join('') + '</ul>'
+    : '<p class="muted small">Aucun historique pour le moment.</p>';
+  const chips = (str) => splitNames(str).length
+    ? '<div class="fchips">' + splitNames(str).map(n => '<span class="fchip">' + esc(n) + '</span>').join('') + '</div>' : '<span class="muted">—</span>';
+
   openModal(
-    '<div class="mhead"><h2>' + esc(a.article || 'Article') + '</h2><button class="btn" data-close>✕</button></div>' +
-    '<p style="margin-top:6px">' + statutBadge(a) + ' ' + alertChips(a) + '</p>' +
-    (fid || a.photoUrl ? '<img class="fiche-photo js-photo" data-sz="1000" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo" style="cursor:zoom-in">' +
-      '<p class="small muted">Cliquez la photo pour l\'agrandir. <a href="' + esc(a.photoUrl || ('https://drive.google.com/thumbnail?id=' + fid)) + '" target="_blank" rel="noopener">Ouvrir dans Drive ↗</a></p>'
-      : '<div class="panel muted" style="text-align:center">📷 Aucune photo (Perspective vide dans DONNE)</div>') +
-    '<dl class="kv">' +
-      kv('BCI-Destination', a.bci) + kv('N°OF', a.of) + kv('Quantité', a.qte) + kv('Qté fabriquée', a.qteFabriquee) +
-      kv('Couleur / traitement', a.couleur) + kv('Présence de tôle', a.tole) + kv('ID interne', a.id) +
-      kv('Atelier', a.atelier || 'Non planifié') + kv('Priorité', a.priorite) +
-      kv('Semaine début prévue', a.semDebut) + kv('Semaine fin prévue', a.semFin) +
-      kv('Date exigée d\'expédition', fmtFR(a.dateExigee)) + kv('Date réelle d\'export', fmtFR(a.dateExport)) +
-      kv('Date début réelle', fmtFR(a.dateDebut)) + kv('Date fin réelle', fmtFR(a.dateFin)) + kv('Date sortie atelier', fmtFR(a.dateSortie)) +
-      (role !== 'visiteur' ? kv('Soudure', a.soudure) + kv('Dressage', a.dressage) + kv('Assembleurs', a.assembleurs) + kv('Soudeurs', a.soudeurs) + kv('Fabrication terminée', a.fabTerminee) : '') +
-      kv('Dernière modification', a.lastMod) +
-    '</dl>' +
-    (role !== 'visiteur' ? '<label class="f">Remarques</label><div class="hist" style="white-space:pre-wrap">' + (esc(a.remarques || '—')) + '</div>' +
-      '<label class="f">Historique</label><div class="hist">' + esc(a.historique || 'Aucun historique.') + '</div>' : '<p class="small muted">Profil visiteur : noms des ouvriers et remarques internes masqués.</p>') +
+    '<div class="fiche-head"><div><h2>📦 ' + esc(a.article || 'Article') + '</h2>' +
+    '<p class="fiche-sub">BCI ' + esc(a.bci || '—') + ' · N°OF ' + esc(a.of || '—') + ' · ' + esc(a.couleur || '—') + ' · ID interne ' + esc(a.id || '—') + '</p></div>' +
+    '<button class="btn" data-close>✕</button></div>' +
+    '<p style="margin:10px 0 0">' + statutBadge(a) + (jRestants != null ? ' <span class="badge st-Planifié">⏳ ' + jRestants + ' j restants</span>' : '') + '</p>' +
+    alerts.map(z => '<div class="falert ' + z.cls + '">' + esc(z.txt) + '</div>').join('') +
+    '<div class="fiche-actions">' +
+      '<button class="btn" id="fichePrint">🖨 Imprimer la fiche</button>' +
+      (a.photoUrl ? '<a class="btn" href="' + esc(a.photoUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">Ouvrir la photo dans Drive ↗</a>' : '') +
+      (role === 'atelier' ? '<button class="btn primary" id="ficheGoAtelier">Ouvrir dans « Mon atelier »</button>' : '') +
+    '</div>' +
+    '<div class="fiche-grid">' +
+      // Colonne photo
+      '<div class="fiche-photo-panel">' +
+        (fid || a.photoUrl
+          ? '<img class="fiche-photo js-photo" data-sz="1000" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo de l\'article" style="cursor:zoom-in">' +
+            '<p class="small muted" style="margin:8px 0 0">Cliquez la photo pour l’agrandir</p>'
+          : '<div class="fiche-photo-empty"><span class="bigico">🖼</span><b>Aucune image</b><br>Perspective vide dans DONNE<br><span class="small">Ajoutez le lien Drive dans la colonne D (source).</span></div>') +
+      '</div>' +
+      // Colonne infos
+      '<div>' +
+        '<div class="fsec"><h4>Identification</h4><div class="fgrid">' +
+          fld('BCI-Destination', a.bci) + fld('N°OF', a.of) + fld('ID interne', a.id) +
+          fld('Article', a.article) + fld('Couleur / traitement', a.couleur) + fld('Présence de tôle', a.tole) +
+        '</div></div>' +
+        '<div class="fsec"><h4>Quantités &amp; expédition</h4><div class="fgrid">' +
+          fld('Quantité demandée', a.qte) + fld('Quantité fabriquée', a.qteFabriquee === '' || a.qteFabriquee == null ? '—' : a.qteFabriquee) + fld('Restante à fabriquer', reste == null ? '—' : reste) +
+          fld("Date exigée d'expédition", fmtFR(a.dateExigee)) + fld("Date réelle d'export", fmtFR(a.dateExport)) +
+          fld('Échéance', jRetard ? jRetard + ' j de retard' : (jRestants != null ? jRestants + ' j restants' : (a.dateExport ? 'Exporté' : '—'))) +
+        '</div>' +
+          (pct ? '<div class="fprogress"><i style="width:' + pct + '%"></i></div><div class="small muted">' + pct + ' % fabriqué (' + esc(a.qteFabriquee) + ' / ' + esc(a.qte) + ')</div>' : '') +
+        '</div>' +
+        '<div class="fsec"><h4>Planification</h4><div class="fgrid">' +
+          fld('Atelier', a.atelier || 'Non planifié') + fld('Priorité', a.priorite) + fld('Semaines prévues', (a.semDebut || '—') + ' → ' + (a.semFin || '—')) +
+        '</div></div>' +
+        (visiteur ? '' :
+        '<div class="fsec"><h4>Production</h4><div class="fgrid">' +
+          fld('Soudure', a.soudure) + fld('Dressage', a.dressage) + fld('Fabrication terminée', a.fabTerminee) +
+          fld('Date début réelle', fmtFR(a.dateDebut)) + fld('Date fin réelle', fmtFR(a.dateFin)) + fld('Date sortie atelier', fmtFR(a.dateSortie)) +
+        '</div>' +
+        '<div style="margin-top:10px"><div class="fstep-s" style="margin-bottom:4px">Assembleurs</div>' + chips(a.assembleurs) + '</div>' +
+        '<div style="margin-top:8px"><div class="fstep-s" style="margin-bottom:4px">Soudeurs</div>' + chips(a.soudeurs) + '</div></div>') +
+      '</div>' +
+    '</div>' +
+    // Frise des étapes
+    '<div class="fsec" style="margin-top:16px"><h4>Frise des étapes</h4><ol class="ftimeline">' +
+      steps.map((st, i) => '<li class="' + st.state + '"><span class="fdot">' + (st.state === 'done' ? '✓' : st.state === 'blocked' ? '!' : st.state === 'current' ? '●' : st.state === 'skip' ? '–' : (i + 1)) + '</span><div><div class="fstep-t">' + esc(st.label) + '</div><div class="fstep-s">' + esc(st.info) + '</div></div></li>').join('') +
+    '</ol></div>' +
+    (visiteur ? '<p class="small muted">Profil visiteur : noms des ouvriers et remarques internes masqués.</p>' :
+      (a.remarques ? '<div class="fsec"><h4>Remarques</h4><div class="remarque-box">' + esc(a.remarques) + '</div></div>' : '') +
+      '<div class="fsec"><h4>Historique</h4>' + histHTML + '</div>') +
     (role === 'admin' ?
-      '<hr style="border-color:var(--line)"><h3>Déplacer / planifier (administrateur)</h3><div class="rowflex">' +
+      '<hr style="border-color:var(--line)"><div class="fsec"><h4>Déplacer / planifier (administrateur)</h4>' +
+      (a.id ? '' : '<div class="falert warn">⚠ ID manquant : générez d’abord les ID (Paramètres) avant de déplacer cet article.</div>') +
+      '<div class="rowflex">' +
       '<div><label class="f">Atelier</label><select id="ficheAtelier"><option value="">— Non planifié —</option>' + state.ateliers.map(x => '<option ' + (a.atelier === x ? 'selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
       '<div><label class="f">Semaine début</label><input type="week" id="ficheSemDebut" value="' + esc(storedWeekToInput(a.semDebut)) + '"></div>' +
       '<div><label class="f">Semaine fin</label><input type="week" id="ficheSemFin" value="' + esc(storedWeekToInput(a.semFin)) + '"></div>' +
-      '<div><label class="f">Priorité</label><select id="fichePrio">' + ['Basse', 'Normale', 'Haute', 'Urgente'].map(p => '<option ' + (a.priorite === p ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></div></div>' +
-      '<button class="btn primary big" id="ficheSaveMove" style="margin-top:12px">Enregistrer le déplacement</button>' : '') +
-    (role === 'atelier' ? '<button class="btn primary big" id="ficheGoAtelier" style="margin-top:12px">Ouvrir dans « Mon atelier »</button>' : '')
+      '<div><label class="f">Priorité</label><select id="fichePrio">' + ['Basse', 'Normale', 'Haute', 'Urgente'].map(pp => '<option ' + (a.priorite === pp ? 'selected' : '') + '>' + pp + '</option>').join('') + '</select></div></div>' +
+      '<button class="btn primary big" id="ficheSaveMove" style="margin-top:12px" ' + (a.id ? '' : 'disabled') + '>Enregistrer le déplacement</button></div>' : '')
   );
   const fp = $('#modalBox .fiche-photo'); if (fp) fp.onclick = () => openLightbox(a);
+  const pr2 = $('#fichePrint'); if (pr2) pr2.onclick = () => printFiche(a);
   const mv = $('#ficheSaveMove');
   if (mv) mv.onclick = async () => {
     const fields = { 'Atelier': $('#ficheAtelier').value, 'Semaine début prévue': weekInputToStored($('#ficheSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#ficheSemFin').value), 'Priorité': $('#fichePrio').value };
@@ -878,6 +1047,7 @@ function openFiche(id) {
   if (ga) ga.onclick = () => { closeModal(); state.atelierCourant = a.atelier || state.atelierCourant; state.atelierTab = atelierTabOf(a); showView('atelier'); };
   observePhotos($('#modalBox'));
 }
+
 function wireFicheButtons(root) {
   // Les clics [data-fiche] sont gérés par délégation globale (voir init) : rien à attacher ici.
   // Vol. : les mini-photos ouvrent le grand format.
@@ -891,6 +1061,27 @@ function renderAnalyses() {
   if (state.profile.role !== 'admin') return;
   const A = state.articles;
   const curWeek = isoWeekKey(new Date());
+  const _doneAll = A.filter(a => ['Terminé', 'Sorti', 'Exporté'].includes(a.statut || computeStatut(a)) && a.semFin && a.dateFin);
+  const _respectAll = _doneAll.length ? Math.round(_doneAll.filter(a => {
+    const wk = (a.semFin || '').match(/(\d{4})-S(\d{1,2})/); if (!wk) return false;
+    return isoWeekKey(parseISO(a.dateFin)) <= wk[1] + '-S' + wk[2].padStart(2, '0');
+  }).length / _doneAll.length * 100) : null;
+  const _dursAll = A.map(a => daysBetween(a.dateDebut, a.dateFin)).filter(x => x != null && x >= 0);
+  const _dureeAll = _dursAll.length ? (_dursAll.reduce((x, y) => x + y, 0) / _dursAll.length).toFixed(1) + ' j' : '—';
+  const _ak = $('#analyseKpis');
+  if (_ak) {
+    const _cells = [
+      ['', A.length, 'Articles analysés'], ['ok', _respectAll == null ? '—' : _respectAll + ' %', 'Respect sem. fin prévue'],
+      ['info', _dureeAll, 'Durée moy. de fabrication'], ['bad', A.filter(a => (a.statut || computeStatut(a)) === 'Bloqué').length, 'Articles bloqués'],
+      ['bad', A.filter(isLate).length, 'En retard'], ['ok', A.filter(a => a.dateExport).length, 'Exportés']
+    ];
+    _ak.innerHTML = _cells.map(x => '<div class="kpi-cell ' + x[0] + '"><div class="kn">' + x[1] + '</div><div class="kl">' + x[2] + '</div></div>').join('');
+  }
+  const _rsa = $('#repStatutsAnalyse');
+  if (_rsa) {
+    const _order = ['Exporté', 'Sorti', 'Terminé', 'En cours', 'Bloqué', 'Planifié', 'Non planifié'];
+    _rsa.innerHTML = barsHTML(_order.map(st => [st, A.filter(a => (a.statut || computeStatut(a)) === st).length, A.filter(a => (a.statut || computeStatut(a)) === st).length + ' art.']).filter(e => e[1] > 0));
+  }
   const rows = state.ateliers.map(at => {
     const list = A.filter(a => a.atelier === at);
     const st = s => list.filter(a => (a.statut || computeStatut(a)) === s).length;
@@ -1054,6 +1245,25 @@ function init() {
     else { $('#codeInput').focus(); toast('Entrez le code visiteur fourni par l’administrateur.', 'err', 5000); }
   };
   $('#logoutBtn').onclick = logout;
+  const _lob = $('#logoutBtnSide'); if (_lob) _lob.onclick = logout;
+  const _ab = $('#alertsBtn');
+  if (_ab) _ab.onclick = () => showView(state.profile && state.profile.role === 'visiteur' ? 'dashboard' : 'anomalies');
+  const _gs = $('#globalSearch');
+  if (_gs) {
+    let _gdt;
+    const _go = () => {
+      const v = _gs.value.trim(); if (v.length < 2) return;
+      if (state.view !== 'recherche') showView('recherche');
+      const q = $('#searchQ'); if (q && q.value !== v) { q.value = v; state.pages.search = 1; renderSearch(); }
+    };
+    _gs.addEventListener('input', () => { clearTimeout(_gdt); _gdt = setTimeout(_go, 350); });
+    _gs.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); _go(); } });
+  }
+  document.addEventListener('keydown', e => {
+    if (e.key === '/' && state.profile && !/INPUT|TEXTAREA|SELECT/.test((document.activeElement || {}).tagName || '')) {
+      e.preventDefault(); const g = $('#globalSearch'); if (g) g.focus();
+    }
+  });
   $('#refreshBtn').onclick = () => { loadData().then(() => toast('Données actualisées ✓', 'ok', 1800)); };
   $$('#mainNav button').forEach(b => b.onclick = () => showView(b.dataset.view));
   // Recherche
