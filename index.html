@@ -104,22 +104,22 @@
               <div><label class="f">Priorité</label><select id="planPriorite"><option>Normale</option><option>Basse</option><option>Haute</option><option>Urgente</option></select></div>
               <div style="flex:1 1 220px"><label class="f">&nbsp;</label><button class="btn primary big" id="planAssignBtn" style="width:100%">Affecter la sélection (<span id="planSelCount">0</span>)</button></div>
             </div>
-            <div id="laserPlanBox" class="laser-box hidden">
-              <div class="laser-title">🔆 Soudure laser — <span>Cintrage et soudure laser</span></div>
+            <div id="laserPlanBox" class="laser-box">
+              <div class="laser-title">🔆 Opération « Cintrage et soudure laser »</div>
               <div class="rowflex">
                 <div><label class="f">Soudure laser nécessaire ?</label><select id="planLaserSelect"><option>Non</option><option>Oui</option></select></div>
                 <div id="laserWeeksBox" class="hidden" style="flex:1 1 320px"><label class="f">Semaines laser prévues (sinon = semaines de l'atelier)</label>
                   <div class="rowflex"><input type="week" id="planLaserDebut" aria-label="Semaine début laser"><input type="week" id="planLaserFin" aria-label="Semaine fin laser"></div></div>
               </div>
-              <p class="small muted" style="margin:6px 0 0">Si <b>Oui</b>, l'article reçoit aussi sa propre planification laser (semaines + statut), visible dans la fiche et chez le chef « Cintrage et soudure laser ».</p>
+              <p class="small muted" style="margin:6px 0 0">Pour <b>tout atelier</b> : si <b>Oui</b>, l'article reçoit sa propre planification laser (semaines + statut), visible dans la fiche, dans la ligne « opération laser » du planning par semaine, et sur les cartes d'atelier.</p>
             </div>
             <p class="small muted">⚠ Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
             <div id="planList"></div>
             <div class="pager"><button class="btn" id="planPrev">← Précédent</button><span id="planPageInfo"></span><button class="btn" id="planNext">Suivant →</button></div>
           </div>
           <div class="panel">
-            <h3>2 · Planning par semaine et par atelier (charge = articles · quantité)</h3>
-            <p class="small muted">Cliquez une cellule pour filtrer les articles. Déplacez un article via sa fiche (changer d'atelier / de semaines). Semaine affichée = semaine de début prévue (sinon semaine de la date exigée).</p>
+            <h3>2 · Planning par semaine — ateliers en lignes, opération laser en dernière ligne</h3>
+            <p class="small muted">Semaines en colonnes (Semaine +0, +1…), ateliers en lignes, blocs colorés par atelier (OF + article) ; la ligne orange est l'opération « Cintrage et soudure laser » : tout article marqué laser = Oui y apparaît aussi, selon ses semaines laser. Cliquez une cellule pour filtrer, un bloc pour ouvrir la fiche.</p>
             <div class="plan-scroll"><div id="planningGrid"></div></div>
             <div id="planCellList" style="margin-top:12px"></div>
           </div>
