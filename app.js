@@ -130,6 +130,19 @@ function observePhotos(root) {
   }
   imgs.forEach(im => photoObserver.observe(im));
 }
+const photoLimiter = { active: 0, waiting: [] };
+function withPhotoSlot(fn) {
+  return new Promise((resolve, reject) => {
+    const run = () => {
+      photoLimiter.active++;
+      fn().then(resolve, reject).finally(() => {
+        photoLimiter.active--;
+        const nxt = photoLimiter.waiting.shift(); if (nxt) nxt();
+      });
+    };
+    if (photoLimiter.active < 4) run(); else photoLimiter.waiting.push(run);
+  });
+}
 async function fetchPhotoDataUri(fileId, size, articleId) {
   if (!fileId) throw new Error('Pas de photo');
   const key = fileId + '_' + size;
@@ -140,7 +153,7 @@ async function fetchPhotoDataUri(fileId, size, articleId) {
     if (demoFail && demoFail._demoPhotoFail) throw new Error('Photo inaccessible (démo)');
     uri = svgPlaceholder(demoFail ? demoFail.article : 'Photo MMI');
   } else {
-    const res = await apiCall('photo', { fileId: fileId, size: size });
+    const res = await withPhotoSlot(() => apiCall('photo', { fileId: fileId, size: size }, 15000));
     if (!res.ok || !res.dataUri) throw new Error(res.error || 'Photo inaccessible');
     uri = res.dataUri;
   }
@@ -152,22 +165,28 @@ async function loadPhoto(img) {
   const fid = img.dataset.fid || extractFileId(img.dataset.url || '');
   const aid = img.dataset.aid || '';
   if (!fid) { img.src = svgPlaceholder(img.dataset.label || 'Sans photo'); return; }
-  try { img.src = await fetchPhotoDataUri(fid, 600, aid); }
+  const size = parseInt(img.dataset.sz || '400', 10) || 400;
+  try { img.src = await fetchPhotoDataUri(fid, size, aid); }
   catch (e1) {
-    // Repli : miniature publique Drive (fonctionne si le fichier est partagé)
-    const direct = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w600';
-    img.onerror = function () {
-      img.onerror = null;
+    // Repli rapide : miniature publique Drive, abandonnée après 8 s
+    const direct = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w' + size;
+    let done = false;
+    const giveUp = function () {
+      if (done) return; done = true;
+      img.onload = null; img.onerror = null;
       img.src = svgPlaceholder(img.dataset.label || 'Photo inaccessible');
       if (aid) { state.photoInaccessible.add(aid); if (state.view === 'anomalies') renderAnomalies(); }
     };
+    const timer = setTimeout(giveUp, 8000);
+    img.onload = function () { done = true; clearTimeout(timer); };
+    img.onerror = function () { clearTimeout(timer); giveUp(); };
     img.src = direct;
   }
 }
 function photoImgHTML(a, cls, sizeLabel) {
   const fid = a.photoFileId || extractFileId(a.photoUrl);
   if (!a.photoUrl && !fid) return '<div class="ph-fallback ' + (cls || '') + '">📷<br>Sans photo</div>';
-  return '<img class="js-photo ' + (cls || '') + '" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') +
+  return '<img class="js-photo ' + (cls || '') + '" data-sz="300" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') +
     '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article || a.bci || '') + '" alt="Photo ' + esc(a.article || '') + '" loading="lazy">';
 }
 async function openLightbox(a) {
@@ -183,12 +202,12 @@ async function openLightbox(a) {
 }
 
 /* ---------------- API (Apps Script POST text/plain) + file hors-ligne ---------------- */
-async function apiCall(action, payload) {
+async function apiCall(action, payload, timeoutMs) {
   payload = payload || {};
   if (DEMO) return demoDispatch(action, payload);
   const body = Object.assign({}, payload, { action: action, code: state.code });
   const ctl = new AbortController();
-  const to = setTimeout(() => ctl.abort(), 75000);
+  const to = setTimeout(() => ctl.abort(), timeoutMs || 75000);
   try {
     const res = await fetch(API_URL, {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -215,13 +234,19 @@ function renderQueueBanner() {
   if (!q.length) { b.classList.add('hidden'); b.innerHTML = ''; return; }
   b.classList.remove('hidden');
   b.innerHTML = '📤 <b>' + q.length + ' saisie(s) en attente d\'envoi</b> (coupure réseau ?) — elles ne sont pas perdues. ' +
-    '<button class="btn" id="queueRetryBtn" style="margin-left:8px">Réessayer l\'envoi</button>';
+    '<button class="btn" id="queueRetryBtn" style="margin-left:8px">Réessayer l\'envoi</button> <button class="btn" id="queueClearBtn" style="margin-left:6px">🗑 Vider la file</button>';
   const btn = $('#queueRetryBtn'); if (btn) btn.onclick = processQueue;
+  const clr = $('#queueClearBtn');
+  if (clr) clr.onclick = () => {
+    if (clr.dataset.arm) { setQueue([]); toast('File vidée. Recommencez l\'opération si nécessaire.', 'ok'); }
+    else { clr.dataset.arm = '1'; clr.textContent = 'Confirmer la suppression ?'; setTimeout(() => { clr.dataset.arm = ''; clr.textContent = '🗑 Vider la file'; }, 4000); }
+  };
 }
 async function processQueue() {
   if (DEMO) { setQueue([]); return; }
-  let q = getQueue();
-  if (!q.length) return;
+  let q = getQueue().filter(item => !(item.action === 'bulkAssign' && !(item.payload.ids || []).filter(Boolean).length) && !(item.action === 'update' && !item.payload.id));
+  setQueue(q);
+  if (!q.length) { toast('Saisies invalides (sans ID) supprimées de la file ✓', 'ok'); return; }
   toast('Envoi des saisies en attente…');
   const rest = [];
   for (const item of q) {
@@ -472,7 +497,7 @@ function renderPlanif() {
   $('#planList').innerHTML = '<p class="small muted">' + list.length + ' article(s) non planifié(s) · ' + state.planSelected.size + ' sélectionné(s) (la sélection survit au changement de page)</p>' +
     '<div class="tblwrap"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" id="planCheckAll" title="Tout cocher sur cette page"></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th></th></tr></thead><tbody>' +
     page.map(a =>
-      '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + ' aria-label="Sélectionner"></td>' +
+      '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + (a.id ? '' : ' disabled title="ID manquant : générez d\'abord les ID (Paramètres → Générer les ID manquants)"') + ' aria-label="Sélectionner"></td>' +
       '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + (a.id ? '' : ' <span class="alertchip">ID manquant</span>') + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
       '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : a.tole === 'En cours' ? '<span class="badge tole-encours">En cours</span>' : esc(a.tole || '—')) + '</td>' +
       '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>'
@@ -526,7 +551,7 @@ function renderPlanCell() {
 }
 async function assignSelected() {
   const ids = Array.from(state.planSelected).filter(Boolean);
-  if (!ids.length) { toast('Sélectionnez au moins un article à affecter.', 'err'); return; }
+  if (!ids.length) { toast('Aucun article sélectionné avec ID. Si « ID manquant » partout : Paramètres → Générer les ID manquants, puis ↻ Actualiser.', 'err', 6000); return; }
   const fields = { 'Atelier': $('#planAtelier').value, 'Semaine début prévue': weekInputToStored($('#planSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#planSemFin').value), 'Priorité': $('#planPriorite').value };
   const list = state.articles.filter(a => ids.includes(a.id));
   const warns = planWarnings(list, { semFin: $('#planSemFin').value });
@@ -606,7 +631,7 @@ function atelierCardHTML(a) {
   const pct = (!isNaN(q) && q > 0 && !isNaN(qf)) ? Math.min(100, Math.round(qf / q * 100)) : 0;
   const fid = a.photoFileId || extractFileId(a.photoUrl);
   const photoBlock = fid || a.photoUrl
-    ? '<img class="js-photo" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo ' + esc(a.article) + '">'
+    ? '<img class="js-photo" data-sz="520" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo ' + esc(a.article) + '">'
     : '<div class="ph-empty">📷<br><b>Sans photo</b><br><span class="small">Perspective absente dans DONNE</span></div>';
   return '<article class="acard" data-card="' + esc(a.id) + '">' +
     '<div class="ph">' + photoBlock + '<div class="badges">' + statutBadge(a) +
@@ -645,6 +670,7 @@ function readCardFields(card) {
   };
 }
 async function saveArticle(id, fields, label, motif) {
+  if (!id) { toast('ID manquant pour cet article : générez d\'abord les ID (Paramètres), puis réessayez.', 'err', 6000); return false; }
   const a = state.articles.find(x => x.id === id); if (!a) return false;
   applyFieldsLocal(a, fields); // mise à jour locale immédiate (optimiste)
   try {
@@ -817,7 +843,7 @@ function openFiche(id) {
   openModal(
     '<div class="mhead"><h2>' + esc(a.article || 'Article') + '</h2><button class="btn" data-close>✕</button></div>' +
     '<p style="margin-top:6px">' + statutBadge(a) + ' ' + alertChips(a) + '</p>' +
-    (fid || a.photoUrl ? '<img class="fiche-photo js-photo" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo" style="cursor:zoom-in">' +
+    (fid || a.photoUrl ? '<img class="fiche-photo js-photo" data-sz="1000" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo" style="cursor:zoom-in">' +
       '<p class="small muted">Cliquez la photo pour l\'agrandir. <a href="' + esc(a.photoUrl || ('https://drive.google.com/thumbnail?id=' + fid)) + '" target="_blank" rel="noopener">Ouvrir dans Drive ↗</a></p>'
       : '<div class="panel muted" style="text-align:center">📷 Aucune photo (Perspective vide dans DONNE)</div>') +
     '<dl class="kv">' +
