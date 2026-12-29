@@ -560,13 +560,11 @@ const LASER_ATELIER = 'Cintrage et soudure laser';
 const LASER_STATUT_LIST = ['Pas commencé','En cours','En attente','Bloqué','Terminé','Sans objet'];
 function isLaserAtelier(v) { return normText(v) === normText(LASER_ATELIER); }
 function laserBadgeHTML(a) {
-  return (a && a.laser === 'Oui') ? '<span class="badge laser">🔆 Soudure laser · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '';
+  return (a && a.laser === 'Oui') ? '<span class="badge laser">🔆 Laser · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '';
 }
 function syncPlanLaserBox(prefill) {
   const box = $('#laserPlanBox'); if (!box) return;
-  const isL = isLaserAtelier($('#planAtelier') ? $('#planAtelier').value : '');
-  box.classList.toggle('hidden', !isL);
-  if (!isL) return;
+  box.classList.remove('hidden');
   const oui = $('#planLaserSelect').value === 'Oui';
   $('#laserWeeksBox').classList.toggle('hidden', !oui);
   if (prefill && oui) {
@@ -628,30 +626,62 @@ function renderPlanif() {
   renderPlanningGrid();
   observePhotos($('#view-planif'));
 }
+function weekKeyToDate(k) {
+  const m = String(k || '').match(/(\d{4})-S(\d{1,2})/i); if (!m) return null;
+  const y = +m[1], w = +m[2];
+  const jan4 = new Date(y, 0, 4);
+  const dow = (jan4.getDay() + 6) % 7;
+  const mon = new Date(jan4); mon.setDate(jan4.getDate() - dow + (w - 1) * 7);
+  return mon;
+}
+function weekOffsetFrom(k, refKey) {
+  const a = weekKeyToDate(refKey), b = weekKeyToDate(k);
+  return (a && b) ? Math.round((b - a) / (7 * 86400000)) : null;
+}
+function weekOfLaser(a) {
+  const s = (a.laserDebut || '').match(/(\d{4})-S(\d{1,2})/i);
+  if (s) return s[1] + '-S' + s[2].padStart(2, '0');
+  return weekOfArticle(a);
+}
 function renderPlanningGrid() {
-  const weeksSet = new Set();
-  state.articles.forEach(a => { const w = weekOfArticle(a); if (w) weeksSet.add(w); });
-  let weeks = Array.from(weeksSet).sort();
   const cur = isoWeekKey(new Date());
-  if (weeks.length > 22) {
-    const i = weeks.indexOf(cur);
-    const start = Math.max(0, (i < 0 ? weeks.findIndex(w => w >= cur) : i) - 4);
-    weeks = weeks.slice(start < 0 ? 0 : start, (start < 0 ? 0 : start) + 22);
-  }
-  const ateliers = state.ateliers;
-  let html = '<table class="plan"><thead><tr><th>Semaine \\ Atelier</th>' + ateliers.map(a => '<th>' + esc(a) + '</th>').join('') + '</tr></thead><tbody>';
-  weeks.forEach(w => {
-    html += '<tr><th class="nowrap">' + esc(w) + (w === cur ? ' <span style="color:#fda4af">• actuelle</span>' : '') + '</th>';
-    ateliers.forEach(at => {
+  const weeksSet = new Set([cur]);
+  state.articles.forEach(a => {
+    const w = weekOfArticle(a); if (w && a.atelier) weeksSet.add(w);
+    if (a.laser === 'Oui') { const lw = weekOfLaser(a); if (lw) weeksSet.add(lw); }
+  });
+  let weeks = Array.from(weeksSet).sort().filter(w => { const o = weekOffsetFrom(w, cur); return o === null || o >= -2; });
+  if (!weeks.includes(cur)) weeks.unshift(cur);
+  weeks = weeks.slice(0, 14);
+  const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412', '#0369a1'];
+  const rowsAt = state.ateliers.filter(at => !isLaserAtelier(at));
+  const blockHTML = (a, color) => '<button type="button" class="plan-block" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + a.of + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc((a.of ? a.of + ' ' : '') + (a.article || '')) + '</button>';
+  const cellHTML = (list, color) => {
+    if (!list.length) return '<span class="muted">—</span>';
+    const qty = list.reduce((s2, a) => s2 + (parseFloat(a.qte) || 0), 0);
+    const late = list.filter(isLate).length;
+    return list.map(a => blockHTML(a, color)).join('') + '<div class="plan-charge">' + list.length + ' art. · ' + qty + ' qté' + (late ? ' · <span class="wk-late">⏰ ' + late + '</span>' : '') + '</div>';
+  };
+  let html = '<table class="plan plan-weeks"><thead><tr><th class="plan-at-head">Atelier</th>' + weeks.map(w => {
+    const off = weekOffsetFrom(w, cur);
+    const rel = off === 0 ? 'Semaine +0 · actuelle' : off > 0 ? 'Semaine +' + off : 'Semaine ' + off;
+    return '<th' + (off === 0 ? ' class="plan-cur-week"' : '') + '>' + esc(rel) + '<br><small>' + esc(w) + '</small></th>';
+  }).join('') + '</tr></thead><tbody>';
+  rowsAt.forEach((at, i) => {
+    html += '<tr><th class="plan-at-name">' + esc(at) + '</th>';
+    weeks.forEach(w => {
       const cell = state.articles.filter(a => a.atelier === at && weekOfArticle(a) === w);
-      const qty = cell.reduce((s, a) => s + (parseFloat(a.qte) || 0), 0);
-      const late = cell.filter(isLate).length;
-      html += '<td data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + (cell.length ? '<span class="charge">' + cell.length + ' art. · ' + qty + ' qté</span>' + (late ? '<br><span class="wk-late">⏰ ' + late + ' en retard</span>' : '') : '<span class="muted">—</span>') + '</td>';
+      html += '<td data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + cellHTML(cell, palette[i % palette.length]) + '</td>';
     });
     html += '</tr>';
   });
-  html += '</tbody></table>';
-  $('#planningGrid').innerHTML = weeks.length ? html : '<p class="muted small">Aucune semaine prévue pour le moment.</p>';
+  html += '<tr class="plan-laser-row"><th class="plan-at-name plan-laser-head">🔆 Cintrage et soudure laser<br><small>Opération — articles marqués « Oui »</small></th>';
+  weeks.forEach(w => {
+    const cell = state.articles.filter(a => (a.laser === 'Oui' && weekOfLaser(a) === w) || (isLaserAtelier(a.atelier) && weekOfArticle(a) === w));
+    html += '<td data-week="' + esc(w) + '" data-atelier="__LASER__">' + cellHTML(cell, '#c2410c') + '</td>';
+  });
+  html += '</tr></tbody></table>';
+  $('#planningGrid').innerHTML = html;
   $$('#planningGrid td[data-week]').forEach(td => td.onclick = () => {
     state.planCell = { week: td.dataset.week, atelier: td.dataset.atelier };
     renderPlanCell();
@@ -660,10 +690,13 @@ function renderPlanningGrid() {
 }
 function renderPlanCell() {
   const { week, atelier } = state.planCell;
-  const list = state.articles.filter(a => a.atelier === atelier && weekOfArticle(a) === week);
-  $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(atelier) + ' (' + list.length + ')</h4>' +
+  const isLaserRow = atelier === '__LASER__';
+  const list = isLaserRow
+    ? state.articles.filter(a => (a.laser === 'Oui' && weekOfLaser(a) === week) || (isLaserAtelier(a.atelier) && weekOfArticle(a) === week))
+    : state.articles.filter(a => a.atelier === atelier && weekOfArticle(a) === week);
+  $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(isLaserRow ? '🔆 Opération Cintrage et soudure laser' : atelier) + ' (' + list.length + ')</h4>' +
     (list.length ? '<div class="tblwrap" style="max-height:300px"><table class="tbl"><thead><tr><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Date exigée</th><th>Statut</th><th></th></tr></thead><tbody>' +
-      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + laserBadgeHTML(a) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
+      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + laserBadgeHTML(a) + (isLaserRow && a.atelier ? ' <span class="small muted">(' + esc(a.atelier) + ')</span>' : '') + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
       '</tbody></table></div>' : '<p class="muted small">Cellule vide.</p>');
   observePhotos($('#planCellList'));
 }
@@ -671,14 +704,14 @@ async function assignSelected() {
   const ids = Array.from(state.planSelected).filter(Boolean);
   if (!ids.length) { toast('Sélectionnez au moins un article (avec N°OF) à affecter.', 'err', 5000); return; }
   const fields = { 'Atelier': $('#planAtelier').value, 'Semaine début prévue': weekInputToStored($('#planSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#planSemFin').value), 'Priorité': $('#planPriorite').value };
-  if (isLaserAtelier(fields['Atelier'])) {
+  {
     const loui = $('#planLaserSelect') ? $('#planLaserSelect').value : 'Non';
     fields['Soudure laser'] = loui;
     if (loui === 'Oui') {
       fields['Semaine début laser'] = weekInputToStored(($('#planLaserDebut') || {}).value || $('#planSemDebut').value);
       fields['Semaine fin laser'] = weekInputToStored(($('#planLaserFin') || {}).value || $('#planSemFin').value);
     } else { fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
-  } else { fields['Soudure laser'] = 'Non'; fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
+  }
   const list = state.articles.filter(a => ids.includes(a.id));
   const warns = planWarnings(list, { semFin: $('#planSemFin').value, laser: fields['Soudure laser'], laserFin: ($('#planLaserFin') || {}).value });
   const doAssign = async () => {
@@ -760,13 +793,13 @@ function renderAtelier() {
   observePhotos($('#atelierCards'));
 }
 function laserCardBlockHTML(a) {
-  return '<div class="laser-box laser-card"><div class="laser-title">🔆 Soudure laser</div>' +
+  return '<div class="laser-box laser-card"><div class="laser-title">🔆 Opération Cintrage et soudure laser</div>' +
     '<label class="f">Soudure laser nécessaire ?</label><select class="js-laser"><option ' + (a.laser !== 'Oui' ? 'selected' : '') + '>Non</option><option ' + (a.laser === 'Oui' ? 'selected' : '') + '>Oui</option></select>' +
     '<label class="f">Semaines laser prévues</label><div class="rowflex"><input type="week" class="js-laser-debut" value="' + esc(storedWeekToInput(a.laserDebut)) + '"><input type="week" class="js-laser-fin" value="' + esc(storedWeekToInput(a.laserFin)) + '"></div>' +
     '<label class="f">Statut laser</label><select class="js-laser-statut">' + LASER_STATUT_LIST.map(s => '<option ' + (a.laserStatut === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select></div>';
 }
 function atelierEditFieldsHTML(a) {
-  return (isLaserAtelier(state.atelierCourant) || a.laser ? laserCardBlockHTML(a) : '') +
+  return laserCardBlockHTML(a) +
     '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Assembleurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
@@ -815,7 +848,7 @@ function atelierCardHTML(a) {
     '<dt>Semaines prévues</dt><dd>' + esc(a.semDebut || '—') + ' → ' + esc(a.semFin || '—') + '</dd>' +
     '<dt>Tôle</dt><dd>' + esc(a.tole || '—') + '</dd><dt>Priorité</dt><dd>' + esc(a.priorite || '—') + '</dd>' + (a.laser ? '<dt>Soudure laser</dt><dd>' + esc(a.laser) + (a.laser === 'Oui' ? ' · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + (a.laserStatut ? ' · ' + esc(a.laserStatut) : '') : '') + '</dd>' : '') + '</dl>' +
     (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div><div class="small muted">' + pct + ' % fabriqué</div>' : '') +
-    (isLaserAtelier(state.atelierCourant) || a.laser ? laserCardBlockHTML(a) : '') +
+    laserCardBlockHTML(a) +
     '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Assembleurs (plusieurs possibles)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
@@ -1142,14 +1175,13 @@ function openFiche(id) {
       '<div><label class="f">Semaine début</label><input type="week" id="ficheSemDebut" value="' + esc(storedWeekToInput(a.semDebut)) + '"></div>' +
       '<div><label class="f">Semaine fin</label><input type="week" id="ficheSemFin" value="' + esc(storedWeekToInput(a.semFin)) + '"></div>' +
       '<div><label class="f">Priorité</label><select id="fichePrio">' + ['Basse', 'Normale', 'Haute', 'Urgente'].map(pp => '<option ' + (a.priorite === pp ? 'selected' : '') + '>' + pp + '</option>').join('') + '</select></div></div>' +
-      '<div id="ficheLaserBox" class="laser-box hidden"><div class="laser-title">🔆 Soudure laser</div><div class="rowflex"><div><label class="f">Soudure laser nécessaire ?</label><select id="ficheLaserSel"><option ' + (a.laser !== 'Oui' ? 'selected' : '') + '>Non</option><option ' + (a.laser === 'Oui' ? 'selected' : '') + '>Oui</option></select></div><div id="ficheLaserWeeks" class="' + (a.laser === 'Oui' ? '' : 'hidden') + '"><label class="f">Semaines laser prévues</label><div class="rowflex"><input type="week" id="ficheLaserDebut" value="' + esc(storedWeekToInput(a.laserDebut)) + '"><input type="week" id="ficheLaserFin" value="' + esc(storedWeekToInput(a.laserFin)) + '"></div></div></div></div>' +
+      '<div id="ficheLaserBox" class="laser-box"><div class="laser-title">🔆 Opération Cintrage et soudure laser</div><div class="rowflex"><div><label class="f">Soudure laser nécessaire ?</label><select id="ficheLaserSel"><option ' + (a.laser !== 'Oui' ? 'selected' : '') + '>Non</option><option ' + (a.laser === 'Oui' ? 'selected' : '') + '>Oui</option></select></div><div id="ficheLaserWeeks" class="' + (a.laser === 'Oui' ? '' : 'hidden') + '"><label class="f">Semaines laser prévues</label><div class="rowflex"><input type="week" id="ficheLaserDebut" value="' + esc(storedWeekToInput(a.laserDebut)) + '"><input type="week" id="ficheLaserFin" value="' + esc(storedWeekToInput(a.laserFin)) + '"></div></div></div></div>' +
       '<button class="btn primary big" id="ficheSaveMove" style="margin-top:12px" ' + (a.id ? '' : 'disabled') + '>Enregistrer le déplacement</button></div>' : '')
   );
   const fp = $('#modalBox .fiche-photo'); if (fp) fp.onclick = () => openLightbox(a);
   const pr2 = $('#fichePrint'); if (pr2) pr2.onclick = () => printFiche(a);
   const syncFicheLaser = () => {
-    const box = $('#ficheLaserBox'); if (!box) return;
-    box.classList.toggle('hidden', !isLaserAtelier($('#ficheAtelier').value));
+    if (!$('#ficheLaserBox')) return;
     const wk = $('#ficheLaserWeeks');
     if (wk) wk.classList.toggle('hidden', $('#ficheLaserSel').value !== 'Oui');
   };
@@ -1160,14 +1192,14 @@ function openFiche(id) {
   const mv = $('#ficheSaveMove');
   if (mv) mv.onclick = async () => {
     const fields = { 'Atelier': $('#ficheAtelier').value, 'Semaine début prévue': weekInputToStored($('#ficheSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#ficheSemFin').value), 'Priorité': $('#fichePrio').value };
-    if (isLaserAtelier(fields['Atelier'])) {
-      const lo = $('#ficheLaserSel').value;
+    {
+      const lo = $('#ficheLaserSel') ? $('#ficheLaserSel').value : 'Non';
       fields['Soudure laser'] = lo;
       if (lo === 'Oui') {
         fields['Semaine début laser'] = weekInputToStored($('#ficheLaserDebut').value || $('#ficheSemDebut').value);
         fields['Semaine fin laser'] = weekInputToStored($('#ficheLaserFin').value || $('#ficheSemFin').value);
       } else { fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
-    } else { fields['Soudure laser'] = 'Non'; fields['Semaine début laser'] = ''; fields['Semaine fin laser'] = ''; fields['Statut laser'] = 'Sans objet'; }
+    }
     await saveArticle(a.id, fields, 'Déplacement / planification');
     closeModal(); renderAll();
   };
