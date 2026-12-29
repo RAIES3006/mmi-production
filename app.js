@@ -1,0 +1,1128 @@
+/* ============================================================================
+   MMI Production — Frontend (HTML/CSS pur · JS vanilla · PWA · GitHub Pages)
+   API : Google Apps Script (Web App). Tous les POST sont en text/plain (anti-CORS).
+   Droits vérifiés côté serveur à chaque appel ; le visiteur ne reçoit jamais
+   les noms d'ouvriers ni les remarques internes (nettoyés côté Apps Script).
+   Sans API configurée (config.js vide) => MODE DÉMO local, clairement signalé.
+   ============================================================================ */
+'use strict';
+const CFG = window.MMI_CONFIG || {};
+const API_URL = (CFG.API_URL || '').trim();
+const DEMO = !API_URL;
+const $ = s => document.querySelector(s);
+const $$ = s => Array.from(document.querySelectorAll(s));
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const PAGE = 25, PAGE_CARDS = 10;
+
+const DEFAULT_ATELIERS = ['Atelier A', 'Atelier B', 'Atelier C', 'Cintrage et soudure laser'];
+const DEFAULT_WORKERS = {
+  'Atelier A': ['Mahdi','Adem','Rayen','Khalil','Motez','Tarek','Hamza','Bechir','Med Ali','Yassine','Kamel','Mokhtar','Jalel','Amer','Gheriyani','Hadfi Med','Ali 3bich','M. Ben Romdhan','Safsafi','Mouhib','Saleh','H. Mahdhawi','Lotfi','Monir'],
+  'Atelier B': ['Khaled','Sahbi','Chiha','Nwira','Abed Eslem','Taoufik','Wael','Khairi','Mounir','Iheb','Yousef','Walid','Loay','Yeser','Hassen','Fahmi','Med Klech','Ahmed','Med Ali','Saif','Mouayed','Maher','Rathwen','Ousama','Feteh','Afif'],
+  'Atelier C': ['Zouhaier Banour','Houssem Neyli','Fateh Nahali','Maher Sayeh','Ahmed Slama','Hassan Hamraoui','Seif Ben Ali','Walid Sassi','Wassime Chouchen','Aziz Jawedi','Samir Hlel','Radhoune Frigui','Mootez Kacem','B. Mahjoub'],
+  'Cintrage et soudure laser': []
+};
+const SOUDURE_LIST  = ['Pas commencé','En cours','En attente','Bloqué','Terminé','Sans soudure'];
+const DRESSAGE_LIST = ['Pas commencé','En cours','Bloqué','Terminé','Sans dressage'];
+
+const state = {
+  profile: null, code: '', articles: [], ateliers: DEFAULT_ATELIERS.slice(),
+  workers: JSON.parse(JSON.stringify(DEFAULT_WORKERS)),
+  view: 'dashboard', atelierTab: 'todo', atelierCourant: null,
+  pages: { plan: 1, atelier: 1, search: 1, anom: 1 },
+  planSelected: new Set(), planCell: null,
+  photoCache: new Map(), photoInaccessible: new Set(),
+  settings: null, loadedAt: null
+};
+
+/* ---------------- Dates / semaines ---------------- */
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function parseISO(s) {
+  if (!s) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) { const p = s.split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  const m = String(s).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+  return null;
+}
+function fmtFR(iso) {
+  const d = parseISO(iso); if (!d) return esc(iso || '');
+  return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+}
+function isoWeekKey(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = (t.getUTCDay() + 6) % 7;
+  t.setUTCDate(t.getUTCDate() - day + 3);
+  const firstThu = new Date(Date.UTC(t.getUTCFullYear(), 0, 4));
+  const fday = (firstThu.getUTCDay() + 6) % 7;
+  firstThu.setUTCDate(firstThu.getUTCDate() - fday + 3);
+  const week = 1 + Math.round((t - firstThu) / (7 * 86400000));
+  return t.getUTCFullYear() + '-S' + String(week).padStart(2, '0');
+}
+function weekInputToStored(v) { return v ? String(v).replace(/-W/, '-S') : ''; }
+function storedWeekToInput(v) { return v ? String(v).replace(/-S/, '-W') : ''; }
+function weekOfArticle(a) {
+  const s = (a.semDebut || '').match(/(\d{4})-S(\d{1,2})/i);
+  if (s) return s[1] + '-S' + s[2].padStart(2, '0');
+  const d = parseISO(a.dateExigee);
+  return d ? isoWeekKey(d) : '';
+}
+function daysBetween(a, b) { const x = parseISO(a), y = parseISO(b); return (x && y) ? Math.round((y - x) / 86400000) : null; }
+function normText(s) {
+  return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+function splitNames(s) { return String(s || '').split(/[,;+]/).map(x => x.trim()).filter(Boolean); }
+function isLate(a) { return !!(a.dateExigee && a.dateExigee < todayISO() && !a.dateExport); }
+function computeStatut(a) {
+  if (a.dateExport) return 'Exporté';
+  if (a.dateSortie) return 'Sorti';
+  const q = parseFloat(a.qte), qf = parseFloat(a.qteFabriquee);
+  if (a.fabTerminee === 'Oui' || (a.dateFin && !isNaN(q) && !isNaN(qf) && q > 0 && qf >= q)) return 'Terminé';
+  if (a.soudure === 'Bloqué' || a.dressage === 'Bloqué') return 'Bloqué';
+  if (a.dateDebut || a.soudure === 'En cours' || a.dressage === 'En cours' || (!isNaN(qf) && qf > 0)) return 'En cours';
+  if (a.atelier) return 'Planifié';
+  return 'Non planifié';
+}
+const FIELD_CAMEL = {
+  'Atelier': 'atelier', 'Priorité': 'priorite', 'Semaine début prévue': 'semDebut', 'Semaine fin prévue': 'semFin',
+  'Soudure': 'soudure', 'Assembleurs': 'assembleurs', 'Soudeurs': 'soudeurs', 'Dressage': 'dressage',
+  'Date début réelle': 'dateDebut', 'Date fin réelle': 'dateFin', 'Date de sortie atelier': 'dateSortie',
+  'Qté fabriquée': 'qteFabriquee', 'Fabrication terminée': 'fabTerminee', 'Remarques': 'remarques'
+};
+function applyFieldsLocal(a, fields) {
+  Object.keys(fields || {}).forEach(k => { const c = FIELD_CAMEL[k]; if (c) a[c] = fields[k]; });
+  a.statut = computeStatut(a); a.enRetard = isLate(a);
+}
+function statutBadge(a) {
+  const st = a.statut || computeStatut(a);
+  return '<span class="badge st-' + esc(st.replace(/\s+/g, '.')) + '">' + esc(st) + '</span>' +
+    (isLate(a) ? ' <span class="badge late">⏰ En retard</span>' : '');
+}
+function alertChips(a) {
+  return (a.alertes || []).map(x => '<span class="alertchip">' + esc(x) + '</span>').join(' ');
+}
+function toast(msg, type, ms) {
+  const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (type ? ' ' + type : '');
+  clearTimeout(t._to); t._to = setTimeout(() => t.classList.add('hidden'), ms || 3600);
+}
+
+/* ---------------- Photos (Drive, fichiers privés via Apps Script) ---------------- */
+function extractFileId(s) {
+  s = String(s || '');
+  const m = s.match(/\/file\/d\/([-\w]{10,})/) || s.match(/drive\.google\.com\/thumbnail\?id=([-\w]{10,})/) ||
+            s.match(/[?&]id=([-\w]{10,})/) || s.match(/\/d\/([-\w]{10,})/) || s.trim().match(/^([-\w]{25,})$/);
+  return m ? m[1] : '';
+}
+function svgPlaceholder(label) {
+  const txt = esc((label || 'MMI').slice(0, 28));
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="480" height="360"><rect width="100%" height="100%" fill="#232830"/><rect x="0" y="300" width="100%" height="60" fill="#c8102e"/><text x="50%" y="46%" fill="#fff" font-family="Arial" font-size="72" font-weight="bold" text-anchor="middle">MMI</text><text x="50%" y="61%" fill="#fda4af" font-family="Arial" font-size="22" text-anchor="middle">' + txt + '</text></svg>';
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+let photoObserver = null;
+function observePhotos(root) {
+  const imgs = (root || document).querySelectorAll('img.js-photo:not([data-loaded])');
+  if (!imgs.length) return;
+  if (!photoObserver) {
+    photoObserver = new IntersectionObserver(entries => {
+      entries.forEach(en => { if (en.isIntersecting) { photoObserver.unobserve(en.target); loadPhoto(en.target); } });
+    }, { rootMargin: '240px' });
+  }
+  imgs.forEach(im => photoObserver.observe(im));
+}
+async function fetchPhotoDataUri(fileId, size, articleId) {
+  if (!fileId) throw new Error('Pas de photo');
+  const key = fileId + '_' + size;
+  if (state.photoCache.has(key)) return state.photoCache.get(key);
+  let uri = null;
+  if (DEMO) {
+    const demoFail = (demoState.articles || []).find(a => a.id === articleId);
+    if (demoFail && demoFail._demoPhotoFail) throw new Error('Photo inaccessible (démo)');
+    uri = svgPlaceholder(demoFail ? demoFail.article : 'Photo MMI');
+  } else {
+    const res = await apiCall('photo', { fileId: fileId, size: size });
+    if (!res.ok || !res.dataUri) throw new Error(res.error || 'Photo inaccessible');
+    uri = res.dataUri;
+  }
+  if (uri.indexOf('data:') === 0 && uri.length < 400000) state.photoCache.set(key, uri);
+  return uri;
+}
+async function loadPhoto(img) {
+  img.dataset.loaded = '1';
+  const fid = img.dataset.fid || extractFileId(img.dataset.url || '');
+  const aid = img.dataset.aid || '';
+  if (!fid) { img.src = svgPlaceholder(img.dataset.label || 'Sans photo'); return; }
+  try { img.src = await fetchPhotoDataUri(fid, 600, aid); }
+  catch (e1) {
+    // Repli : miniature publique Drive (fonctionne si le fichier est partagé)
+    const direct = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w600';
+    img.onerror = function () {
+      img.onerror = null;
+      img.src = svgPlaceholder(img.dataset.label || 'Photo inaccessible');
+      if (aid) { state.photoInaccessible.add(aid); if (state.view === 'anomalies') renderAnomalies(); }
+    };
+    img.src = direct;
+  }
+}
+function photoImgHTML(a, cls, sizeLabel) {
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  if (!a.photoUrl && !fid) return '<div class="ph-fallback ' + (cls || '') + '">📷<br>Sans photo</div>';
+  return '<img class="js-photo ' + (cls || '') + '" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') +
+    '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article || a.bci || '') + '" alt="Photo ' + esc(a.article || '') + '" loading="lazy">';
+}
+async function openLightbox(a) {
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  const box = $('#lightbox'), img = $('#lightboxImg');
+  box.classList.remove('hidden');
+  img.src = svgPlaceholder(a.article || 'Chargement…');
+  try { img.src = await fetchPhotoDataUri(fid, 1600, a.id); }
+  catch (e) {
+    img.onerror = function () { img.onerror = null; img.src = svgPlaceholder(a.article || 'Photo inaccessible'); if (a.id) state.photoInaccessible.add(a.id); };
+    img.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w1600';
+  }
+}
+
+/* ---------------- API (Apps Script POST text/plain) + file hors-ligne ---------------- */
+async function apiCall(action, payload) {
+  payload = payload || {};
+  if (DEMO) return demoDispatch(action, payload);
+  const body = Object.assign({}, payload, { action: action, code: state.code });
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 75000);
+  try {
+    const res = await fetch(API_URL, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body), signal: ctl.signal, redirect: 'follow'
+    });
+    clearTimeout(to);
+    const txt = await res.text();
+    let json;
+    try { json = JSON.parse(txt); } catch (e) { throw new Error('Réponse serveur illisible. Vérifiez que le Web App est déployé (exécuter en tant que moi, accès : tout le monde).'); }
+    return json;
+  } catch (e) {
+    clearTimeout(to);
+    if (e.name === 'AbortError') throw new Error('Délai dépassé : le serveur Apps Script met trop longtemps. Réessayez.');
+    throw e;
+  }
+}
+function getQueue() { try { return JSON.parse(localStorage.getItem('mmi_queue') || '[]'); } catch (e) { return []; } }
+function setQueue(q) { localStorage.setItem('mmi_queue', JSON.stringify(q)); renderQueueBanner(); }
+function enqueue(action, payload, label) {
+  const q = getQueue(); q.push({ action, payload, label: label || action, ts: Date.now() }); setQueue(q);
+}
+function renderQueueBanner() {
+  const q = getQueue(), b = $('#queueBanner'); if (!b) return;
+  if (!q.length) { b.classList.add('hidden'); b.innerHTML = ''; return; }
+  b.classList.remove('hidden');
+  b.innerHTML = '📤 <b>' + q.length + ' saisie(s) en attente d\'envoi</b> (coupure réseau ?) — elles ne sont pas perdues. ' +
+    '<button class="btn" id="queueRetryBtn" style="margin-left:8px">Réessayer l\'envoi</button>';
+  const btn = $('#queueRetryBtn'); if (btn) btn.onclick = processQueue;
+}
+async function processQueue() {
+  if (DEMO) { setQueue([]); return; }
+  let q = getQueue();
+  if (!q.length) return;
+  toast('Envoi des saisies en attente…');
+  const rest = [];
+  for (const item of q) {
+    try {
+      const r = item.action === 'bulkAssign' ? await apiCall('bulkAssign', item.payload) : await apiCall('update', item.payload);
+      if (!r.ok) throw new Error(r.error || 'Échec');
+    } catch (e) { rest.push(item); }
+  }
+  setQueue(rest);
+  if (!rest.length) { toast('Toutes les saisies en attente ont été envoyées ✓', 'ok'); await loadData(true); }
+  else toast(rest.length + ' saisie(s) encore en échec — réessayez plus tard.', 'err');
+}
+
+/* ---------------- MODE DÉMO (données locales, aucune écriture réelle) ---------------- */
+function demoArticle(o) {
+  const base = Object.assign({
+    id: '', bci: '', of: '', article: '', photoUrl: '', photoFileId: '', qte: '', couleur: '',
+    dateExigee: '', dateExport: '', tole: 'Oui', atelier: '', priorite: '', semDebut: '', semFin: '',
+    soudure: '', assembleurs: '', soudeurs: '', dressage: '', dateDebut: '', dateFin: '', dateSortie: '',
+    qteFabriquee: '', fabTerminee: '', remarques: '', historique: '', lastMod: ''
+  }, o);
+  base.statut = computeStatut(base);
+  base.enRetard = isLate(base);
+  base.alertes = base.alertes || [];
+  if (!base.photoUrl && !base._demoPhotoFail) base.alertes.push('Photo absente');
+  if (String(base.qte) === '') base.alertes.push('Qté vide');
+  if (!base.of) base.alertes.push('N°OF vide');
+  if (base.dateExport && base.dateExigee && daysBetween(base.dateExport, base.dateExigee) > 60) base.alertes.push("Date d'export antérieure de " + daysBetween(base.dateExport, base.dateExigee) + " jours à la date exigée");
+  return base;
+}
+const demoState = { articles: null, codes: null };
+function initDemo() {
+  if (demoState.articles) return;
+  demoState.articles = [
+    demoArticle({ id:'MMI-000001', bci:'26-10-001', of:'0001', article:'Boite à Roulement BSP15', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0001/view', photoFileId:'DEMO-PHOTO-0001', qte:5, couleur:'BRUT', dateExigee:'2026-01-27', dateExport:'2025-02-06', tole:'Oui', atelier:'Atelier A', priorite:'Haute', semDebut:'2026-S03', semFin:'2026-S04', soudure:'Terminé', assembleurs:'Mahdi, Adem', soudeurs:'Khalil', dressage:'Terminé', dateDebut:'2026-01-05', dateFin:'2026-02-04', dateSortie:'2026-02-05', qteFabriquee:5, fabTerminee:'Oui', remarques:'', historique:'[05/01/2026] (Atelier A) Démarrage' }),
+    demoArticle({ id:'MMI-000002', bci:'26-01-001', of:'0002', article:'22-34409 Base assemblée', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0002/view', photoFileId:'DEMO-PHOTO-0002', qte:37, couleur:'BRUT', dateExigee:'2026-02-03', dateExport:'2026-02-03', atelier:'Atelier A', semDebut:'2026-S01', semFin:'2026-S02', soudure:'Terminé', assembleurs:'Rayen', soudeurs:'Motez', dressage:'Terminé', dateDebut:'2026-01-02', dateFin:'2026-01-20', qteFabriquee:37, fabTerminee:'Oui' }),
+    demoArticle({ id:'MMI-000003', bci:'26-01-001', of:'0004', article:'22-34411 Côté Gauche assemblé', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0003/view', photoFileId:'DEMO-PHOTO-0003', qte:37, couleur:'BRUT', dateExigee:'2026-02-03', dateExport:'', atelier:'Atelier A', semDebut:'2026-S51', semFin:'2026-S52', soudure:'En cours', assembleurs:'Tarek, Hamza', soudeurs:'Bechir', dressage:'Pas commencé', dateDebut:'2026-12-14', qteFabriquee:12, remarques:'Sortie partielle en cours', historique:'[14/12/2026] (Atelier A) Démarrage' }),
+    demoArticle({ id:'MMI-000004', bci:'26-02-003', of:'0017', article:'23-32365 Ensemble traverse AR', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0004/view', photoFileId:'DEMO-PHOTO-0004', qte:20, couleur:'GALVA', dateExigee:'2026-12-20', atelier:'Atelier B', priorite:'Urgente', semDebut:'2026-S50', semFin:'2026-S51', soudure:'Bloqué', assembleurs:'Khaled', soudeurs:'Sahbi', dressage:'En cours', remarques:'[BLOCAGE] Manque de tôle ép. 5mm', historique:'[15/12/2026] (Atelier B) Blocage — Manque de tôle ép. 5mm' }),
+    demoArticle({ id:'MMI-000005', bci:'26-03-002', of:'', article:'AF6226-101 Montant Zingué', photoUrl:'', qte:8, couleur:'ZING', dateExigee:'2027-01-15', tole:'Non', atelier:'', remarques:'' }),
+    demoArticle({ id:'MMI-000006', bci:'26-03-002', of:'0042', article:'AF6226-102 Plat pour porte', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0006/view', photoFileId:'DEMO-PHOTO-0006', qte:74, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'En cours', atelier:'Atelier C', priorite:'Normale', semDebut:'2027-S02', semFin:'2027-S03', soudure:'Pas commencé', dressage:'Pas commencé' }),
+    demoArticle({ id:'MMI-000007', bci:'26-04-001', of:'0042', article:'24-04195 Plat pour porte (doublon OF démo)', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0007/view', photoFileId:'DEMO-PHOTO-0007', _demoPhotoFail:true, qte:'', couleur:'BRUT', dateExigee:'2026-11-30', atelier:'Cintrage et soudure laser', semDebut:'2026-S49', semFin:'2026-S50', soudure:'Sans soudure', dressage:'Sans dressage' }),
+    demoArticle({ id:'MMI-000008', bci:'26-18-005', of:'', article:'AF6226-382', photoUrl:'', qte:2, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'Oui', atelier:'' })
+  ];
+  demoState.articles.forEach(a => {
+    if (a.of === '0042') a.alertes.push('N°OF dupliqué (2×)');
+    a.statut = computeStatut(a); a.enRetard = isLate(a);
+  });
+}
+function demoProfileFromCode(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (c === 'DEMO-ADMIN') return { role: 'admin', label: 'Administrateur (démo)', atelier: null };
+  if (c === '__DEMO_VISITEUR__' || c === 'DEMO-VISITEUR') return { role: 'visiteur', label: 'Visiteur (démo)', atelier: null };
+  const map = { 'DEMO-A': 'Atelier A', 'DEMO-B': 'Atelier B', 'DEMO-C': 'Atelier C', 'DEMO-LASER': 'Cintrage et soudure laser' };
+  if (map[c]) return { role: 'atelier', label: map[c], atelier: map[c] };
+  return null;
+}
+function demoStrip(a, profile) {
+  const c = JSON.parse(JSON.stringify(a));
+  delete c._demoPhotoFail;
+  if (profile && profile.role === 'visiteur') { c.assembleurs = ''; c.soudeurs = ''; c.remarques = ''; c.historique = ''; }
+  return c;
+}
+async function demoDispatch(action, payload) {
+  initDemo();
+  const profile = state.profile || demoProfileFromCode(payload.code || '');
+  if (action === 'login') {
+    const p = demoProfileFromCode(payload.code);
+    return p ? { ok: true, profile: p, ateliers: state.ateliers, workers: state.workers } : { ok: false, error: 'Code démo invalide. Utilisez DEMO-ADMIN, DEMO-A, DEMO-B, DEMO-C, DEMO-LASER ou DEMO-VISITEUR.' };
+  }
+  if (!profile) return { ok: false, error: 'Code invalide (démo)' };
+  if (action === 'getData') {
+    let arts = demoState.articles.map(a => demoStrip(a, profile));
+    if (profile.role === 'atelier') arts = arts.filter(a => a.atelier === profile.atelier);
+    return { ok: true, profile, articles: arts, totalSansFiltre: demoState.articles.length, ateliers: state.ateliers, workers: profile.role === 'visiteur' ? {} : state.workers, serverTime: new Date().toISOString(), importDetected: true, newHeadersReady: true };
+  }
+  if (action === 'photo') {
+    const a = demoState.articles.find(x => x.photoFileId === payload.fileId);
+    if (a && a._demoPhotoFail) return { ok: false, error: 'Photo inaccessible (démo)' };
+    return { ok: true, dataUri: svgPlaceholder(a ? a.article : 'Photo MMI') };
+  }
+  if (action === 'update') {
+    if (profile.role === 'visiteur') return { ok: false, error: 'Lecture seule' };
+    const a = demoState.articles.find(x => x.id === payload.id);
+    if (!a) return { ok: false, error: 'ID introuvable (démo)' };
+    applyFieldsLocal(a, payload.fields || {});
+    a.historique = (a.historique ? a.historique + '\n' : '') + historyLineDemo(profile, payload.actionLabel || 'Modification');
+    a.lastMod = todayISO(); a.statut = computeStatut(a); a.enRetard = isLate(a);
+    return { ok: true, article: demoStrip(a, profile) };
+  }
+  if (action === 'bulkAssign') {
+    if (profile.role !== 'admin') return { ok: false, error: 'Admin uniquement' };
+    let n = 0;
+    (payload.ids || []).forEach(id => { const a = demoState.articles.find(x => x.id === id); if (a) { applyFieldsLocal(a, payload.fields || {}); n++; } });
+    return { ok: true, count: n, missing: [] };
+  }
+  if (action === 'getSettings') return { ok: true, ateliers: state.ateliers, workers: state.workers, codes: { admin: 'DEMO-ADMIN', visiteur: 'DEMO-VISITEUR', ateliers: { 'Atelier A': 'DEMO-A', 'Atelier B': 'DEMO-B', 'Atelier C': 'DEMO-C', 'Cintrage et soudure laser': 'DEMO-LASER' } } };
+  if (action === 'saveSettings') {
+    if (payload.ateliers) state.ateliers = payload.ateliers;
+    if (payload.workers) state.workers = payload.workers;
+    return { ok: true, ateliers: state.ateliers, workers: state.workers };
+  }
+  if (action === 'generateIds') return { ok: true, generated: 0, importDetected: true };
+  if (action === 'audit') return { ok: true, rapport: { lignes: demoState.articles.length } };
+  return { ok: false, error: 'Action démo inconnue : ' + action };
+}
+function historyLineDemo(profile, label) {
+  return '[' + fmtFR(todayISO()) + '] (' + (profile ? profile.label : '') + ') ' + label;
+}
+
+/* ---------------- Session / chargement ---------------- */
+async function login(code) {
+  state.code = String(code || '').trim();
+  const r = await apiCall('login', { code: state.code });
+  if (!r.ok) throw new Error(r.error || 'Connexion impossible');
+  state.profile = r.profile;
+  if (r.ateliers) state.ateliers = r.ateliers;
+  if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
+  localStorage.setItem('mmi_session', JSON.stringify({ code: state.code, profile: r.profile }));
+  return r.profile;
+}
+async function loadData(silent) {
+  try {
+    const r = await apiCall('getData', {});
+    if (!r.ok) throw new Error(r.error || 'Lecture impossible');
+    state.articles = (r.articles || []).map(a => { a.statut = a.statut || computeStatut(a); a.enRetard = isLate(a); return a; });
+    if (r.ateliers) state.ateliers = r.ateliers;
+    if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
+    state.loadedAt = r.serverTime || new Date().toISOString();
+    $('#apiBanner').classList.add('hidden');
+    if (r.importDetected && state.profile && state.profile.role === 'admin') {
+      showApiBanner('⚠ Feuille <b>DONNE</b> alimentée par IMPORTRANGE : ne triez pas DONNE et n\'insérez pas de lignes au milieu (les ID risqueraient de ne plus suivre les articles). Ajouts en fin de source uniquement, puis « Générer les ID manquants » dans Paramètres.');
+    }
+    updateMeta(); buildFilterOptions(); renderAll(); renderQueueBanner();
+    return true;
+  } catch (e) {
+    if (!silent) { showApiBanner('❌ ' + esc(e.message) + ' <button class="btn" onclick="window.location.reload()">Recharger</button>'); toast(e.message, 'err'); }
+    return false;
+  }
+}
+function showApiBanner(html) { const b = $('#apiBanner'); b.innerHTML = html; b.classList.remove('hidden'); }
+function updateMeta() {
+  const el = $('#dataMeta'); if (!el) return;
+  el.textContent = state.articles.length + ' article(s) chargé(s)' + (state.loadedAt ? ' · maj ' + new Date(state.loadedAt).toLocaleString('fr-FR') : '') + (DEMO ? ' · MODE DÉMO' : '');
+}
+function logout() {
+  state.profile = null; state.code = ''; state.articles = []; state.planSelected.clear();
+  localStorage.removeItem('mmi_session');
+  $('#appView').classList.add('hidden'); $('#loginView').classList.remove('hidden');
+  $('#loginError').classList.add('hidden'); $('#codeInput').value = '';
+}
+
+/* ---------------- Navigation / rendu global ---------------- */
+function visibleViews() {
+  const role = state.profile ? state.profile.role : 'visiteur';
+  $$('#mainNav button').forEach(btn => {
+    const roles = (btn.dataset.role || '').split(',').filter(Boolean);
+    btn.classList.toggle('hidden', roles.length > 0 && !roles.includes(role));
+  });
+}
+function showView(v) {
+  state.view = v;
+  $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
+  $$('#mainNav button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  renderAll(); window.scrollTo({ top: 0 });
+}
+function renderAll() {
+  if (!state.profile) return;
+  visibleViews();
+  $('#profilBadge').textContent = state.profile.label || state.profile.role;
+  ({ dashboard: renderDashboard, planif: renderPlanif, atelier: renderAtelier,
+     recherche: renderSearch, analyses: renderAnalyses, anomalies: renderAnomalies, params: renderParams })[state.view]?.();
+  observePhotos(document);
+}
+function barsHTML(entries, color) {
+  const max = Math.max(1, ...entries.map(e => e[1]));
+  return entries.map(([label, v, extra]) =>
+    '<div class="bar-row"><span class="blabel" title="' + esc(label) + '">' + esc(label) + '</span><span class="btrack"><span class="bfill" style="width:' + Math.round(v / max * 100) + '%;' + (color ? 'background:' + color : '') + '"></span></span><span class="bval">' + esc(extra != null ? extra : v) + '</span></div>'
+  ).join('') || '<p class="muted small">Aucune donnée</p>';
+}
+function countBy(list, keyFn) {
+  const m = new Map();
+  list.forEach(a => { const k = keyFn(a) || '(vide)'; m.set(k, (m.get(k) || 0) + 1); });
+  return Array.from(m.entries()).sort((x, y) => y[1] - x[1]);
+}
+function qtyBy(list, keyFn) {
+  const m = new Map();
+  list.forEach(a => { const k = keyFn(a) || '(vide)'; m.set(k, (m.get(k) || 0) + (parseFloat(a.qte) || 0)); });
+  return m;
+}
+
+/* ---------------- Tableau de bord ---------------- */
+function renderDashboard() {
+  const A = state.articles, today = todayISO();
+  const c = s => A.filter(a => (a.statut || computeStatut(a)) === s).length;
+  const retards = A.filter(isLate);
+  const exportes = A.filter(a => a.dateExport);
+  const otd = exportes.length ? exportes.filter(a => a.dateExport <= a.dateExigee).length / exportes.length * 100 : null;
+  const retardsJ = exportes.map(a => daysBetween(a.dateExigee, a.dateExport)).filter(x => x != null && x > 0);
+  const retardMoyen = retardsJ.length ? Math.round(retardsJ.reduce((s, x) => s + x, 0) / retardsJ.length) : null;
+  const stats = [
+    ['', '📦 Articles chargés', A.length], ['info', '🗓 Planifiés', c('Planifié')],
+    ['', '🔧 En cours', c('En cours')], ['bad', '⛔ Bloqués', c('Bloqué')],
+    ['ok', '✅ Terminés', c('Terminé') + c('Sorti')], ['info', '🚢 Exportés', c('Exporté')],
+    ['bad', '⏰ En retard', retards.length]
+  ];
+  $('#statsCards').innerHTML = stats.map(s => '<div class="stat ' + s[0] + '"><div class="n">' + s[2] + '</div><div class="l">' + s[1] + '</div></div>').join('');
+  const qAt = qtyBy(A, a => a.atelier || 'Non planifié');
+  $('#repAtelier').innerHTML = barsHTML(countBy(A, a => a.atelier || 'Non planifié').slice(0, 8).map(([k, v]) => [k, v, v + ' art. · ' + (qAt.get(k) || 0) + ' qté']));
+  $('#repCouleur').innerHTML = barsHTML(countBy(A, a => a.couleur || '(vide)').slice(0, 8).map(([k, v]) => [k, v, v + ' art.']));
+  $('#repBci').innerHTML = barsHTML(countBy(A, a => a.bci || '(vide)').slice(0, 8).map(([k, v]) => [k, v, v + ' art.']));
+  const parMois = new Map();
+  A.forEach(a => { const d = parseISO(a.dateExigee); if (d) { const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); parMois.set(k, (parMois.get(k) || 0) + 1); } });
+  $('#repMois').innerHTML = barsHTML(Array.from(parMois.entries()).sort().map(([k, v]) => [k, v, v + ' art.']), '#0f766e');
+  $('#nbSansTole').textContent = A.filter(a => normText(a.tole) === 'non').length + ' article(s)';
+  $('#tauxOTD').textContent = otd == null ? '—' : otd.toFixed(1) + ' % (' + exportes.filter(a => a.dateExport <= a.dateExigee).length + '/' + exportes.length + ')';
+  $('#retardMoyen').textContent = retardMoyen == null ? '—' : retardMoyen + ' jours';
+  const tb = $('#tblRetards tbody');
+  tb.innerHTML = retards.sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || '')).slice(0, 50).map(a =>
+    '<tr>' + '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><a href="#" data-fiche="' + esc(a.id) + '">' + esc(a.article) + '</a></td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + fmtFR(a.dateExigee) + '</td><td><b class="muted">' + (daysBetween(a.dateExigee, today) || 0) + ' j</b></td><td>' + statutBadge(a) + '</td></tr>'
+  ).join('') || '<tr><td colspan="8" class="muted">Aucun retard 🎉</td></tr>';
+  observePhotos($('#view-dashboard'));
+}
+
+/* ---------------- Planification (admin) ---------------- */
+function planWarnings(list, fields) {
+  const w = [];
+  list.forEach(a => {
+    if (normText(a.tole) === 'non') w.push('« ' + (a.article || a.id) + ' » est planifié SANS TÔLE (Présence de tôle = Non).');
+    if (fields.semFin && a.dateExigee) {
+      const finWeek = weekInputToStored(fields.semFin);
+      if (finWeek > weekOfArticle({ dateExigee: a.dateExigee })) w.push('« ' + (a.article || a.id) + ' » : semaine de fin prévue ' + finWeek + ' APRÈS sa date exigée (' + fmtFR(a.dateExigee) + ').');
+    }
+  });
+  return w;
+}
+function renderPlanif() {
+  if (state.profile.role !== 'admin') return;
+  const sel = $('#planAtelier');
+  sel.innerHTML = state.ateliers.map(a => '<option>' + esc(a) + '</option>').join('');
+  const q = normText($('#planSearch').value || '');
+  const toleF = $('#planToleFilter').value;
+  let list = state.articles.filter(a => !a.atelier && (a.statut === 'Non planifié' || a.statut === ''));
+  if (q) list = list.filter(a => normText([a.article, a.bci, a.of, a.couleur].join(' ')).includes(q));
+  if (toleF) list = list.filter(a => a.tole === toleF);
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE));
+  state.pages.plan = Math.min(state.pages.plan, totalPages);
+  const page = list.slice((state.pages.plan - 1) * PAGE, state.pages.plan * PAGE);
+  $('#planList').innerHTML = '<p class="small muted">' + list.length + ' article(s) non planifié(s) · ' + state.planSelected.size + ' sélectionné(s) (la sélection survit au changement de page)</p>' +
+    '<div class="tblwrap"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" id="planCheckAll" title="Tout cocher sur cette page"></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th></th></tr></thead><tbody>' +
+    page.map(a =>
+      '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + ' aria-label="Sélectionner"></td>' +
+      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + (a.id ? '' : ' <span class="alertchip">ID manquant</span>') + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
+      '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : a.tole === 'En cours' ? '<span class="badge tole-encours">En cours</span>' : esc(a.tole || '—')) + '</td>' +
+      '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>'
+    ).join('') + (page.length ? '' : '<tr><td colspan="10" class="muted">Aucun article non planifié avec ces critères 🎉</td></tr>') + '</tbody></table></div>';
+  $('#planPageInfo').textContent = 'Page ' + state.pages.plan + ' / ' + totalPages;
+  $('#planSelCount').textContent = state.planSelected.size;
+  $$('.planCheck').forEach(cb => cb.onchange = () => { cb.checked ? state.planSelected.add(cb.dataset.id) : state.planSelected.delete(cb.dataset.id); $('#planSelCount').textContent = state.planSelected.size; });
+  const all = $('#planCheckAll');
+  if (all) all.onchange = () => { page.forEach(a => all.checked ? state.planSelected.add(a.id) : state.planSelected.delete(a.id)); renderPlanif(); };
+  renderPlanningGrid();
+  observePhotos($('#view-planif'));
+}
+function renderPlanningGrid() {
+  const weeksSet = new Set();
+  state.articles.forEach(a => { const w = weekOfArticle(a); if (w) weeksSet.add(w); });
+  let weeks = Array.from(weeksSet).sort();
+  const cur = isoWeekKey(new Date());
+  if (weeks.length > 22) {
+    const i = weeks.indexOf(cur);
+    const start = Math.max(0, (i < 0 ? weeks.findIndex(w => w >= cur) : i) - 4);
+    weeks = weeks.slice(start < 0 ? 0 : start, (start < 0 ? 0 : start) + 22);
+  }
+  const ateliers = state.ateliers;
+  let html = '<table class="plan"><thead><tr><th>Semaine \\ Atelier</th>' + ateliers.map(a => '<th>' + esc(a) + '</th>').join('') + '</tr></thead><tbody>';
+  weeks.forEach(w => {
+    html += '<tr><th class="nowrap">' + esc(w) + (w === cur ? ' <span style="color:#fda4af">• actuelle</span>' : '') + '</th>';
+    ateliers.forEach(at => {
+      const cell = state.articles.filter(a => a.atelier === at && weekOfArticle(a) === w);
+      const qty = cell.reduce((s, a) => s + (parseFloat(a.qte) || 0), 0);
+      const late = cell.filter(isLate).length;
+      html += '<td data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + (cell.length ? '<span class="charge">' + cell.length + ' art. · ' + qty + ' qté</span>' + (late ? '<br><span class="wk-late">⏰ ' + late + ' en retard</span>' : '') : '<span class="muted">—</span>') + '</td>';
+    });
+    html += '</tr>';
+  });
+  html += '</tbody></table>';
+  $('#planningGrid').innerHTML = weeks.length ? html : '<p class="muted small">Aucune semaine prévue pour le moment.</p>';
+  $$('#planningGrid td[data-week]').forEach(td => td.onclick = () => {
+    state.planCell = { week: td.dataset.week, atelier: td.dataset.atelier };
+    renderPlanCell();
+  });
+  if (state.planCell) renderPlanCell();
+}
+function renderPlanCell() {
+  const { week, atelier } = state.planCell;
+  const list = state.articles.filter(a => a.atelier === atelier && weekOfArticle(a) === week);
+  $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(atelier) + ' (' + list.length + ')</h4>' +
+    (list.length ? '<div class="tblwrap" style="max-height:300px"><table class="tbl"><thead><tr><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Date exigée</th><th>Statut</th><th></th></tr></thead><tbody>' +
+      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
+      '</tbody></table></div>' : '<p class="muted small">Cellule vide.</p>');
+  observePhotos($('#planCellList'));
+}
+async function assignSelected() {
+  const ids = Array.from(state.planSelected).filter(Boolean);
+  if (!ids.length) { toast('Sélectionnez au moins un article à affecter.', 'err'); return; }
+  const fields = { 'Atelier': $('#planAtelier').value, 'Semaine début prévue': weekInputToStored($('#planSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#planSemFin').value), 'Priorité': $('#planPriorite').value };
+  const list = state.articles.filter(a => ids.includes(a.id));
+  const warns = planWarnings(list, { semFin: $('#planSemFin').value });
+  const doAssign = async () => {
+    try {
+      const r = await apiCall('bulkAssign', { ids, fields });
+      if (!r.ok) throw new Error(r.error);
+      list.forEach(a => applyFieldsLocal(a, fields));
+      state.planSelected.clear();
+      toast('✓ ' + (r.count != null ? r.count : ids.length) + ' article(s) affecté(s) à ' + fields['Atelier'], 'ok');
+      renderAll();
+    } catch (e) { enqueue('bulkAssign', { ids, fields }, 'Affectation ×' + ids.length); toast('Réseau : affectation mise en attente d\'envoi.', 'err'); renderAll(); }
+  };
+  if (warns.length) openConfirm('⚠ Alertes de planification', warns.map(w => '<p>• ' + esc(w) + '</p>').join('') + '<p><b>Affecter quand même ?</b></p>', 'Affecter quand même', doAssign);
+  else doAssign();
+}
+
+/* ---------------- Atelier (chef) : cartes + gros boutons ---------------- */
+function atelierTabOf(a) {
+  const st = a.statut || computeStatut(a);
+  if (st === 'Bloqué') return 'bloques';
+  if (st === 'Terminé' || st === 'Sorti' || st === 'Exporté') return 'termines';
+  if (st === 'En cours') return 'encours';
+  if (st === 'Planifié') return 'todo';
+  return 'todo';
+}
+function workersForAtelier(atelier) {
+  const out = [];
+  const mine = (state.workers && state.workers[atelier]) || [];
+  out.push(...mine.map(n => ({ name: n, groupe: atelier })));
+  state.ateliers.forEach(at => { if (at !== atelier) out.push({ name: at, groupe: 'Intervenant (autre atelier)' }); });
+  out.push({ name: 'TOLE', groupe: 'Intervenant' }, { name: 'LASER', groupe: 'Intervenant' });
+  return out;
+}
+function chipsHTML(article, field, atelier) {
+  const selected = new Set(splitNames(article[field]).map(x => normText(x)));
+  const list = workersForAtelier(atelier);
+  return '<div class="chips" data-field="' + field + '">' + list.map(w =>
+    '<button type="button" class="chip js-chip ' + (selected.has(normText(w.name)) ? 'on' : '') + '" data-name="' + esc(w.name) + '" title="' + esc(w.groupe) + '">' + esc(w.name) + '</button>'
+  ).join('') + '</div>';
+}
+function renderAtelier() {
+  const role = state.profile.role;
+  if (role === 'visiteur') return;
+  if (!state.atelierCourant) state.atelierCourant = role === 'atelier' ? state.profile.atelier : state.ateliers[0];
+  $('#atelierTitle').textContent = '🔧 ' + state.atelierCourant + (role === 'admin' ? ' (vue administr.)' : '');
+  let switcher = '';
+  if (role === 'admin') {
+    switcher = '<div class="rowflex" style="margin-bottom:10px"><div><label class="f">Atelier affiché</label><select id="atelierSwitch">' +
+      state.ateliers.map(a => '<option ' + (a === state.atelierCourant ? 'selected' : '') + '>' + esc(a) + '</option>').join('') + '</select></div></div>';
+    const zone = $('#atelierSwitchZone'); if (zone) zone.innerHTML = switcher;
+    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.pages.atelier = 1; renderAtelier(); };
+  }
+  let mine = state.articles.filter(a => a.atelier === state.atelierCourant);
+  if (role === 'atelier') mine = state.articles; // déjà filtrés serveur
+  const counts = { todo: 0, encours: 0, bloques: 0, termines: 0 };
+  mine.forEach(a => counts[atelierTabOf(a)]++);
+  $$('#atelierTabs .cnt').forEach(el => el.textContent = counts[el.dataset.c] || 0);
+  $$('#atelierTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.atelierTab));
+  const q = normText($('#atelierSearch') ? $('#atelierSearch').value || '' : '');
+  let list = mine.filter(a => atelierTabOf(a) === state.atelierTab);
+  if (q) list = list.filter(a => normText([a.article, a.bci, a.of, a.couleur, a.assembleurs, a.soudeurs].join(' ')).includes(q));
+  const prioRank = p => ({ 'Urgente': 0, 'Haute': 1, 'Normale': 2, 'Basse': 3 }[p] ?? 2);
+  const sort = ($('#atelierSort') || {}).value || 'exigee';
+  list.sort((x, y) => sort === 'prio' ? prioRank(x.priorite) - prioRank(y.priorite) : sort === 'article' ? normText(x.article).localeCompare(normText(y.article)) : (x.dateExigee || '9999').localeCompare(y.dateExigee || '9999'));
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE_CARDS));
+  state.pages.atelier = Math.min(state.pages.atelier, totalPages);
+  const page = list.slice((state.pages.atelier - 1) * PAGE_CARDS, state.pages.atelier * PAGE_CARDS);
+  $('#atelierPageInfo').textContent = 'Page ' + state.pages.atelier + ' / ' + totalPages + ' · ' + list.length + ' article(s)';
+  $('#atelierCards').innerHTML = page.map(a => atelierCardHTML(a)).join('') ||
+    '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
+  wireAtelierCards();
+  observePhotos($('#atelierCards'));
+}
+function atelierCardHTML(a) {
+  const q = parseFloat(a.qte), qf = parseFloat(a.qteFabriquee);
+  const pct = (!isNaN(q) && q > 0 && !isNaN(qf)) ? Math.min(100, Math.round(qf / q * 100)) : 0;
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  const photoBlock = fid || a.photoUrl
+    ? '<img class="js-photo" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo ' + esc(a.article) + '">'
+    : '<div class="ph-empty">📷<br><b>Sans photo</b><br><span class="small">Perspective absente dans DONNE</span></div>';
+  return '<article class="acard" data-card="' + esc(a.id) + '">' +
+    '<div class="ph">' + photoBlock + '<div class="badges">' + statutBadge(a) +
+      (normText(a.tole) === 'non' ? '<span class="badge tole-non">⚠ Sans tôle</span>' : '') + '</div></div>' +
+    '<div class="body"><h4>' + esc(a.article || '(article sans désignation)') + '</h4>' +
+    alertChips(a) +
+    '<dl class="kv"><dt>BCI</dt><dd>' + esc(a.bci) + '</dd><dt>N°OF</dt><dd>' + esc(a.of || '—') + '</dd>' +
+    '<dt>Quantité</dt><dd>' + esc(a.qte) + (a.qteFabriquee !== '' && a.qteFabriquee != null ? ' · fabriquée : ' + esc(a.qteFabriquee) : '') + '</dd>' +
+    '<dt>Couleur</dt><dd>' + esc(a.couleur || '—') + '</dd><dt>Date exigée</dt><dd>' + fmtFR(a.dateExigee) + '</dd>' +
+    '<dt>Semaines prévues</dt><dd>' + esc(a.semDebut || '—') + ' → ' + esc(a.semFin || '—') + '</dd>' +
+    '<dt>Tôle</dt><dd>' + esc(a.tole || '—') + '</dd><dt>Priorité</dt><dd>' + esc(a.priorite || '—') + '</dd></dl>' +
+    (pct ? '<div class="progress"><i style="width:' + pct + '%"></i></div><div class="small muted">' + pct + ' % fabriqué</div>' : '') +
+    '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
+    '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
+    '<label class="f">Assembleurs (plusieurs possibles)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
+    '<label class="f">Soudeurs (plusieurs possibles)</label>' + chipsHTML(a, 'soudeurs', state.atelierCourant) +
+    '<label class="f">Quantité fabriquée</label><input type="number" class="js-qtefab" min="0" step="1" value="' + esc(a.qteFabriquee != null && a.qteFabriquee !== '' ? a.qteFabriquee : '') + '" placeholder="Sortie partielle possible">' +
+    '<label class="f">Remarques</label><textarea class="js-remarques" placeholder="Remarques de l&#39;atelier…">' + esc(a.remarques || '') + '</textarea>' +
+    (a.dateDebut || a.dateFin || a.dateSortie ? '<p class="small muted">Début : ' + fmtFR(a.dateDebut) + ' · Fin : ' + fmtFR(a.dateFin) + ' · Sortie : ' + fmtFR(a.dateSortie) + '</p>' : '') +
+    '<div class="actions">' +
+      '<button class="btn ok big js-start">▶ Démarrer</button>' +
+      '<button class="btn warn big js-block">⛔ Bloquer</button>' +
+      '<button class="btn primary big js-finish">✅ Terminer</button>' +
+      '<button class="btn big js-out">🚪 Sortie atelier</button>' +
+      '<button class="btn big js-save full primary">💾 Enregistrer la saisie</button>' +
+    '</div></div></article>';
+}
+function readCardFields(card) {
+  const names = field => Array.from(card.querySelectorAll('.chips[data-field="' + field + '"] .chip.on')).map(c => c.dataset.name).join(', ');
+  return {
+    'Soudure': card.querySelector('.js-soudure').value,
+    'Dressage': card.querySelector('.js-dressage').value,
+    'Assembleurs': names('assembleurs'), 'Soudeurs': names('soudeurs'),
+    'Qté fabriquée': card.querySelector('.js-qtefab').value === '' ? '' : Number(card.querySelector('.js-qtefab').value),
+    'Remarques': card.querySelector('.js-remarques').value.trim()
+  };
+}
+async function saveArticle(id, fields, label, motif) {
+  const a = state.articles.find(x => x.id === id); if (!a) return false;
+  applyFieldsLocal(a, fields); // mise à jour locale immédiate (optimiste)
+  try {
+    const r = await apiCall('update', { id, fields, actionLabel: label, motif: motif || '' });
+    if (!r.ok) throw new Error(r.error);
+    if (r.article) { const i = state.articles.findIndex(x => x.id === id); state.articles[i] = r.article; }
+    toast('✓ Enregistré', 'ok', 2200);
+    return true;
+  } catch (e) {
+    enqueue('update', { id, fields, actionLabel: label, motif: motif || '' }, label + ' — ' + (a.article || id));
+    toast('📴 Hors réseau : saisie conservée, envoi différé.', 'err', 4200);
+    return false;
+  }
+}
+function wireAtelierCards() {
+  $$('#atelierCards .acard').forEach(card => {
+    const id = card.dataset.card;
+    card.querySelectorAll('.js-chip').forEach(ch => ch.onclick = () => ch.classList.toggle('on'));
+    const ph = card.querySelector('img.js-photo'); if (ph) ph.onclick = () => { const a = state.articles.find(x => x.id === id); if (a) openLightbox(a); };
+    card.querySelector('.js-save').onclick = async () => {
+      const y = window.scrollY;
+      const ok = await saveArticle(id, readCardFields(card), 'Saisie atelier');
+      renderAtelierPreserveScroll(y);
+    };
+    card.querySelector('.js-start').onclick = async () => {
+      const f = readCardFields(card);
+      f['Date début réelle'] = todayISO();
+      if (!f['Soudure'] || f['Soudure'] === 'Pas commencé') f['Soudure'] = 'En cours';
+      await saveArticle(id, f, 'Démarrage');
+      state.atelierTab = 'encours'; state.pages.atelier = 1;
+      renderAtelierPreserveScroll(window.scrollY);
+    };
+    card.querySelector('.js-finish').onclick = async () => {
+      const f = readCardFields(card);
+      const a = state.articles.find(x => x.id === id);
+      f['Date fin réelle'] = todayISO(); f['Fabrication terminée'] = 'Oui';
+      if (f['Qté fabriquée'] === '' && a && a.qte) f['Qté fabriquée'] = Number(a.qte);
+      await saveArticle(id, f, 'Fabrication terminée');
+      state.atelierTab = 'termines'; state.pages.atelier = 1;
+      renderAtelierPreserveScroll(window.scrollY);
+    };
+    card.querySelector('.js-out').onclick = async () => {
+      const a = state.articles.find(x => x.id === id);
+      const go = async () => {
+        const f = readCardFields(card); f['Date de sortie atelier'] = todayISO();
+        await saveArticle(id, f, 'Sortie atelier');
+        state.atelierTab = 'termines'; state.pages.atelier = 1;
+        renderAtelierPreserveScroll(window.scrollY);
+      };
+      if (a && a.fabTerminee !== 'Oui' && !a.dateFin) openConfirm('Sortie atelier', '<p>Cet article n\'est pas marqué « Fabrication terminée ». Enregistrer quand même la sortie ?</p>', 'Enregistrer la sortie', go);
+      else go();
+    };
+    card.querySelector('.js-block').onclick = () => {
+      openModal('<div class="mhead"><h2>⛔ Bloquer l\'article</h2><button class="btn" data-close>✕</button></div>' +
+        '<p class="muted small">Motif <b>obligatoire</b> (contrôlé aussi côté serveur). Il sera ajouté aux remarques et à l\'historique.</p>' +
+        '<label class="f">Bloquer</label><select id="blockWhat"><option value="Soudure">Soudure</option><option value="Dressage">Dressage</option><option value="Les deux">Soudure + Dressage</option></select>' +
+        '<label class="f">Motif du blocage</label><textarea id="blockMotif" placeholder="Ex. manque de tôle, panne machine, pièce en attente…"></textarea>' +
+        '<button class="btn warn big" id="blockConfirm" style="width:100%;margin-top:12px">⛔ Confirmer le blocage</button>');
+      $('#blockConfirm').onclick = async () => {
+        const motif = $('#blockMotif').value.trim();
+        if (!motif) { toast('Motif obligatoire.', 'err'); return; }
+        const what = $('#blockWhat').value;
+        const f = readCardFields(card);
+        if (what === 'Soudure' || what === 'Les deux') f['Soudure'] = 'Bloqué';
+        if (what === 'Dressage' || what === 'Les deux') f['Dressage'] = 'Bloqué';
+        closeModal();
+        await saveArticle(id, f, 'Blocage', motif);
+        state.atelierTab = 'bloques'; state.pages.atelier = 1;
+        renderAtelierPreserveScroll(window.scrollY);
+      };
+    };
+  });
+}
+function renderAtelierPreserveScroll(y) { renderAtelier(); requestAnimationFrame(() => window.scrollTo(0, y)); }
+
+/* ---------------- Recherche ---------------- */
+function buildFilterOptions() {
+  const fill = (sel, values, allLabel) => {
+    const el = $(sel); if (!el) return;
+    const cur = el.value;
+    el.innerHTML = '<option value="">' + allLabel + '</option>' + values.map(v => '<option ' + (v === cur ? 'selected' : '') + '>' + esc(v) + '</option>').join('');
+  };
+  fill('#fAtelier', state.ateliers, 'Atelier : tous');
+  fill('#fCouleur', Array.from(new Set(state.articles.map(a => a.couleur).filter(Boolean))).sort(), 'Couleur : toutes');
+  fill('#fSemaine', Array.from(new Set(state.articles.map(a => (a.semDebut || '').match(/\d{4}-S\d{2}/)?.[0]).filter(Boolean))).sort(), 'Semaine prévue : toutes');
+}
+function filteredSearch() {
+  const q = normText($('#searchQ').value || '');
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const fAt = $('#fAtelier').value, fSt = $('#fStatut').value, fTo = $('#fTole').value,
+        fCo = $('#fCouleur').value, fSe = $('#fSemaine').value,
+        d1 = $('#fDateDebut').value, d2 = $('#fDateFin').value, onlyLate = $('#fRetard').checked;
+  return state.articles.filter(a => {
+    if (fAt && a.atelier !== fAt) return false;
+    if (fSt && (a.statut || computeStatut(a)) !== fSt) return false;
+    if (fTo && a.tole !== fTo) return false;
+    if (fCo && a.couleur !== fCo) return false;
+    if (fSe && !(a.semDebut || '').includes(fSe) && weekOfArticle(a) !== fSe) return false;
+    if (d1 && (!a.dateExigee || a.dateExigee < d1)) return false;
+    if (d2 && (!a.dateExigee || a.dateExigee > d2)) return false;
+    if (onlyLate && !isLate(a)) return false;
+    if (tokens.length) {
+      const hay = normText([a.article, a.bci, a.of, a.couleur, a.atelier, a.assembleurs, a.soudeurs, a.priorite].join(' '));
+      if (!tokens.every(t => hay.includes(t))) return false;
+    }
+    return true;
+  });
+}
+function searchRowHTML(a) {
+  return '<tr><td><input type="checkbox" class="searchCheck" data-id="' + esc(a.id) + '"></td><td>' + photoImgHTML(a, 'mini-photo') + '</td>' +
+    '<td><a href="#" data-fiche="' + esc(a.id) + '"><b>' + esc(a.article) + '</b></a><br>' + alertChips(a) + '</td>' +
+    '<td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td>' +
+    '<td class="nowrap">' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || 'Non planifié') + '</td>' +
+    '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : esc(a.tole || '—')) + '</td><td>' + statutBadge(a) + '</td>' +
+    '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>';
+}
+function renderSearch() {
+  const list = filteredSearch();
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE));
+  state.pages.search = Math.min(state.pages.search, totalPages);
+  const page = list.slice((state.pages.search - 1) * PAGE, state.pages.search * PAGE);
+  $('#tblSearch tbody').innerHTML = page.map(searchRowHTML).join('') || '<tr><td colspan="12" class="muted">Aucun résultat.</td></tr>';
+  $('#searchSummary').textContent = list.length + ' résultat(s)' + (list.length > PAGE ? ' — page ' + state.pages.search + '/' + totalPages : '');
+  $('#searchPageInfo').textContent = 'Page ' + state.pages.search + ' / ' + totalPages;
+  wireFicheButtons($('#view-recherche'));
+  observePhotos($('#tblSearch'));
+}
+function exportExcel(list) {
+  const visiteur = state.profile.role === 'visiteur';
+  const cols = ['BCI-Destination', 'N°OF', 'ARTICLE', 'Qte', 'Couleur / traitement', "Date exigée d'expédition", "Date réelle d'export", 'Présence de tôle', 'Atelier', 'Priorité', 'Semaine début', 'Semaine fin', 'Soudure', 'Dressage', 'Date début réelle', 'Date fin réelle', 'Date sortie atelier', 'Qté fabriquée', 'Fabrication terminée', 'Statut'];
+  if (!visiteur) cols.push('Assembleurs', 'Soudeurs', 'Remarques');
+  const cell = v => '<Cell><Data ss:Type="String">' + esc(v == null ? '' : v) + '</Data></Cell>';
+  const rows = list.map(a => {
+    const vals = [a.bci, a.of, a.article, a.qte, a.couleur, fmtFR(a.dateExigee), fmtFR(a.dateExport), a.tole, a.atelier, a.priorite, a.semDebut, a.semFin, a.soudure, a.dressage, fmtFR(a.dateDebut), fmtFR(a.dateFin), fmtFR(a.dateSortie), a.qteFabriquee, a.fabTerminee, a.statut || computeStatut(a)];
+    if (!visiteur) vals.push(a.assembleurs, a.soudeurs, a.remarques);
+    return '<Row>' + vals.map(cell).join('') + '</Row>';
+  }).join('');
+  const xml = '<?xml version="1.0" encoding="UTF-8"?><?mso-application progid="Excel.Sheet"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet"><Worksheet ss:Name="MMI Production"><Table>' +
+    '<Row>' + cols.map(cell).join('') + '</Row>' + rows + '</Table></Worksheet></Workbook>';
+  downloadBlob(new Blob(['﻿' + xml], { type: 'application/vnd.ms-excel' }), 'MMI-Production-' + todayISO() + '.xls');
+}
+function exportPdf(list) {
+  const visiteur = state.profile.role === 'visiteur';
+  const rows = list.slice(0, 500).map(a =>
+    '<tr><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + esc(a.statut || computeStatut(a)) + '</td>' + (visiteur ? '' : '<td>' + esc(a.assembleurs) + '</td><td>' + esc(a.soudeurs) + '</td>') + '</tr>').join('');
+  $('#printArea').innerHTML = '<h2>MMI — Moderne Métal International · Export du ' + fmtFR(todayISO()) + ' (' + list.length + ' article(s))</h2>' +
+    '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:11px"><thead><tr><th>BCI</th><th>N°OF</th><th>ARTICLE</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Statut</th>' + (visiteur ? '' : '<th>Assembleurs</th><th>Soudeurs</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>';
+  const pa = $('#printArea'); pa.classList.remove('hidden');
+  setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hidden'), 500); }, 60);
+}
+function downloadBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 400);
+}
+
+/* ---------------- Fiche article ---------------- */
+function openModal(html) { $('#modalBox').innerHTML = html; $('#modalBack').classList.remove('hidden');
+  $$('#modalBox [data-close]').forEach(b => b.onclick = closeModal); }
+function closeModal() { $('#modalBack').classList.add('hidden'); }
+function openConfirm(title, bodyHTML, okLabel, onOk) {
+  openModal('<div class="mhead"><h2>' + esc(title) + '</h2><button class="btn" data-close>✕</button></div><div>' + bodyHTML + '</div>' +
+    '<div class="rowflex" style="margin-top:14px"><button class="btn big" data-close>Annuler</button><button class="btn primary big" id="confirmOk">' + esc(okLabel) + '</button></div>');
+  $('#confirmOk').onclick = async () => { closeModal(); await onOk(); };
+}
+function openFiche(id) {
+  const a = state.articles.find(x => x.id === id); if (!a) return;
+  const role = state.profile.role;
+  const kv = (k, v) => '<dt>' + k + '</dt><dd>' + (v === '' || v == null ? '—' : esc(v)) + '</dd>';
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  openModal(
+    '<div class="mhead"><h2>' + esc(a.article || 'Article') + '</h2><button class="btn" data-close>✕</button></div>' +
+    '<p style="margin-top:6px">' + statutBadge(a) + ' ' + alertChips(a) + '</p>' +
+    (fid || a.photoUrl ? '<img class="fiche-photo js-photo" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo" style="cursor:zoom-in">' +
+      '<p class="small muted">Cliquez la photo pour l\'agrandir. <a href="' + esc(a.photoUrl || ('https://drive.google.com/thumbnail?id=' + fid)) + '" target="_blank" rel="noopener">Ouvrir dans Drive ↗</a></p>'
+      : '<div class="panel muted" style="text-align:center">📷 Aucune photo (Perspective vide dans DONNE)</div>') +
+    '<dl class="kv">' +
+      kv('BCI-Destination', a.bci) + kv('N°OF', a.of) + kv('Quantité', a.qte) + kv('Qté fabriquée', a.qteFabriquee) +
+      kv('Couleur / traitement', a.couleur) + kv('Présence de tôle', a.tole) + kv('ID interne', a.id) +
+      kv('Atelier', a.atelier || 'Non planifié') + kv('Priorité', a.priorite) +
+      kv('Semaine début prévue', a.semDebut) + kv('Semaine fin prévue', a.semFin) +
+      kv('Date exigée d\'expédition', fmtFR(a.dateExigee)) + kv('Date réelle d\'export', fmtFR(a.dateExport)) +
+      kv('Date début réelle', fmtFR(a.dateDebut)) + kv('Date fin réelle', fmtFR(a.dateFin)) + kv('Date sortie atelier', fmtFR(a.dateSortie)) +
+      (role !== 'visiteur' ? kv('Soudure', a.soudure) + kv('Dressage', a.dressage) + kv('Assembleurs', a.assembleurs) + kv('Soudeurs', a.soudeurs) + kv('Fabrication terminée', a.fabTerminee) : '') +
+      kv('Dernière modification', a.lastMod) +
+    '</dl>' +
+    (role !== 'visiteur' ? '<label class="f">Remarques</label><div class="hist" style="white-space:pre-wrap">' + (esc(a.remarques || '—')) + '</div>' +
+      '<label class="f">Historique</label><div class="hist">' + esc(a.historique || 'Aucun historique.') + '</div>' : '<p class="small muted">Profil visiteur : noms des ouvriers et remarques internes masqués.</p>') +
+    (role === 'admin' ?
+      '<hr style="border-color:var(--line)"><h3>Déplacer / planifier (administrateur)</h3><div class="rowflex">' +
+      '<div><label class="f">Atelier</label><select id="ficheAtelier"><option value="">— Non planifié —</option>' + state.ateliers.map(x => '<option ' + (a.atelier === x ? 'selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
+      '<div><label class="f">Semaine début</label><input type="week" id="ficheSemDebut" value="' + esc(storedWeekToInput(a.semDebut)) + '"></div>' +
+      '<div><label class="f">Semaine fin</label><input type="week" id="ficheSemFin" value="' + esc(storedWeekToInput(a.semFin)) + '"></div>' +
+      '<div><label class="f">Priorité</label><select id="fichePrio">' + ['Basse', 'Normale', 'Haute', 'Urgente'].map(p => '<option ' + (a.priorite === p ? 'selected' : '') + '>' + p + '</option>').join('') + '</select></div></div>' +
+      '<button class="btn primary big" id="ficheSaveMove" style="margin-top:12px">Enregistrer le déplacement</button>' : '') +
+    (role === 'atelier' ? '<button class="btn primary big" id="ficheGoAtelier" style="margin-top:12px">Ouvrir dans « Mon atelier »</button>' : '')
+  );
+  const fp = $('#modalBox .fiche-photo'); if (fp) fp.onclick = () => openLightbox(a);
+  const mv = $('#ficheSaveMove');
+  if (mv) mv.onclick = async () => {
+    const fields = { 'Atelier': $('#ficheAtelier').value, 'Semaine début prévue': weekInputToStored($('#ficheSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#ficheSemFin').value), 'Priorité': $('#fichePrio').value };
+    await saveArticle(a.id, fields, 'Déplacement / planification');
+    closeModal(); renderAll();
+  };
+  const ga = $('#ficheGoAtelier');
+  if (ga) ga.onclick = () => { closeModal(); state.atelierCourant = a.atelier || state.atelierCourant; state.atelierTab = atelierTabOf(a); showView('atelier'); };
+  observePhotos($('#modalBox'));
+}
+function wireFicheButtons(root) {
+  // Les clics [data-fiche] sont gérés par délégation globale (voir init) : rien à attacher ici.
+  // Vol. : les mini-photos ouvrent le grand format.
+  (root || document).querySelectorAll('img.mini-photo').forEach(im => {
+    im.onclick = () => { const a = state.articles.find(x => x.id === im.dataset.aid); if (a) openLightbox(a); };
+  });
+}
+
+/* ---------------- Analyses (admin) ---------------- */
+function renderAnalyses() {
+  if (state.profile.role !== 'admin') return;
+  const A = state.articles;
+  const curWeek = isoWeekKey(new Date());
+  const rows = state.ateliers.map(at => {
+    const list = A.filter(a => a.atelier === at);
+    const st = s => list.filter(a => (a.statut || computeStatut(a)) === s).length;
+    const prevWeek = list.filter(a => weekOfArticle(a) === curWeek);
+    const done = list.filter(a => ['Terminé', 'Sorti', 'Exporté'].includes(a.statut || computeStatut(a)));
+    const withSemFin = done.filter(a => a.semFin && a.dateFin);
+    const respecte = withSemFin.length ? Math.round(withSemFin.filter(a => {
+      const wkFin = (a.semFin || '').match(/(\d{4})-S(\d{1,2})/); if (!wkFin) return false;
+      return isoWeekKey(parseISO(a.dateFin)) <= wkFin[1] + '-S' + wkFin[2].padStart(2, '0');
+    }).length / withSemFin.length * 100) : null;
+    const durs = list.map(a => daysBetween(a.dateDebut, a.dateFin)).filter(x => x != null && x >= 0);
+    const dureeMoy = durs.length ? (durs.reduce((s, x) => s + x, 0) / durs.length).toFixed(1) + ' j' : '—';
+    const retards = list.filter(isLate).length;
+    const blocages = list.filter(a => a.statut === 'Bloqué').length;
+    const qtyPrevSemaine = prevWeek.reduce((s, a) => s + (parseFloat(a.qte) || 0), 0);
+    return [at, list.length, prevWeek.length + ' art. · ' + qtyPrevSemaine + ' qté', done.length, respecte == null ? '—' : respecte + ' %', dureeMoy, blocages, retards,
+      st('En cours'), st('Exporté')];
+  });
+  $('#tblAnalyseAteliers').innerHTML = '<thead><tr><th>Atelier</th><th>Articles</th><th>Charge prévue (cette semaine)</th><th>Terminés + sortis + exportés</th><th>Respect sem. fin prévue</th><th>Durée moy. fabrication</th><th>Bloqués</th><th>En retard</th><th>En cours</th><th>Exportés</th></tr></thead><tbody>' +
+    rows.map(r => '<tr>' + r.map((c, i) => '<td>' + (i === 0 ? '<b>' + esc(c) + '</b>' : esc(c)) + '</td>').join('') + '</tr>').join('') +
+    '</tbody>';
+  // Motifs de blocage (historique + remarques)
+  const motifs = new Map();
+  A.forEach(a => {
+    const txts = [a.remarques || '', ...(a.historique || '').split('\n')];
+    txts.forEach(t => {
+      const m = t.match(/\[BLOCAGE\]\s*(.+)/i) || t.match(/Blocage\s*[—-]\s*(.+)/i);
+      if (m) { const k = m[1].trim().slice(0, 90); motifs.set(k, (motifs.get(k) || 0) + 1); }
+    });
+  });
+  $('#repBlocages').innerHTML = barsHTML(Array.from(motifs.entries()).sort((x, y) => y[1] - x[1]).slice(0, 10).map(([k, v]) => [k, v, v + '×']), '#dc2626');
+  // Activité ouvriers (pondérée 1/n)
+  const ouv = new Map();
+  const addOuv = (namesStr, a, role) => {
+    const names = splitNames(namesStr); if (!names.length) return;
+    const w = 1 / names.length, qty = (parseFloat(a.qte) || 0) * w;
+    names.forEach(n => {
+      const e = ouv.get(n) || { name: n, asm: 0, sou: 0, qty: 0 };
+      if (role === 'asm') e.asm += w; else e.sou += w;
+      e.qty += qty; ouv.set(n, e);
+    });
+  };
+  A.forEach(a => { addOuv(a.assembleurs, a, 'asm'); addOuv(a.soudeurs, a, 'sou'); });
+  const top = Array.from(ouv.values()).sort((x, y) => (y.asm + y.sou) - (x.asm + x.sou)).slice(0, 60);
+  $('#tblOuvriers').innerHTML = '<thead><tr><th>Ouvrier / intervenant</th><th>Assemblages (éq.)</th><th>Soudures (éq.)</th><th>Quantité (éq.)</th></tr></thead><tbody>' +
+    top.map(o => '<tr><td><b>' + esc(o.name) + '</b></td><td>' + o.asm.toFixed(1) + '</td><td>' + o.sou.toFixed(1) + '</td><td>' + Math.round(o.qty) + '</td></tr>').join('') +
+    (top.length ? '' : '<tr><td colspan="4" class="muted">Aucune saisie d\'ouvrier pour le moment.</td></tr>') + '</tbody>';
+}
+
+/* ---------------- Anomalies & photos ---------------- */
+function anomaliesList() {
+  const f = ($('#anomFilter') || {}).value || '';
+  return state.articles.filter(a => {
+    const texts = (a.alertes || []).join(' | ') + (state.photoInaccessible.has(a.id) ? ' Photo inaccessible' : '');
+    if (!texts.trim()) return false;
+    if (!f) return true;
+    return normText(texts).includes(normText(f));
+  });
+}
+function renderAnomalies() {
+  const A = state.articles;
+  const count = pred => A.filter(pred).length;
+  const chips = [
+    ['🖼 Photos absentes', count(a => (a.alertes || []).includes('Photo absente'))],
+    ['📷 Photos inaccessibles testées', state.photoInaccessible.size],
+    ['Qté vide', count(a => (a.alertes || []).includes('Qté vide'))],
+    ['Erreurs de formule', count(a => (a.alertes || []).some(x => x.indexOf('Erreur') === 0))],
+    ['Dates incohérentes', count(a => (a.alertes || []).some(x => x.includes('antérieure')))],
+    ['N°OF vide/dupliqué', count(a => (a.alertes || []).some(x => x.includes('N°OF')))],
+    ['ID manquant', count(a => (a.alertes || []).includes('ID manquant (lancer la génération)'))]
+  ];
+  $('#anomaliesSummary').innerHTML = chips.map(c => '<span class="badge" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);margin:2px">' + esc(c[0]) + ' : <b>' + c[1] + '</b></span>').join('');
+  const list = anomaliesList();
+  const totalPages = Math.max(1, Math.ceil(list.length / PAGE));
+  state.pages.anom = Math.min(state.pages.anom, totalPages);
+  const page = list.slice((state.pages.anom - 1) * PAGE, state.pages.anom * PAGE);
+  $('#anomPageInfo').textContent = 'Page ' + state.pages.anom + ' / ' + totalPages + ' · ' + list.length + ' article(s) avec anomalie';
+  $('#anomaliesList').innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Atelier</th><th>Anomalies</th><th></th></tr></thead><tbody>' +
+    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
+    (page.length ? '' : '<tr><td colspan="8" class="muted">Aucune anomalie pour ce filtre 🎉</td></tr>') + '</tbody></table></div>';
+  wireFicheButtons($('#view-anomalies'));
+  observePhotos($('#view-anomalies'));
+}
+async function testPhotos() {
+  const zone = $('#photoTestResult');
+  const candidates = state.articles.filter(a => a.photoFileId || extractFileId(a.photoUrl)).slice(0, 60);
+  if (!candidates.length) { zone.innerHTML = '<div class="banner err">Aucun lien photo à tester.</div>'; return; }
+  zone.innerHTML = '<div class="panel"><span class="spin"></span> Test des photos via Apps Script (Drive, fichiers privés) — ' + candidates.length + ' photo(s)…</div>';
+  let ok = 0; const fails = [];
+  for (let i = 0; i < candidates.length; i++) {
+    const a = candidates[i];
+    const fid = a.photoFileId || extractFileId(a.photoUrl);
+    try { await fetchPhotoDataUri(fid, 200, a.id).then(u => { if (!u || u.indexOf('data:image') !== 0) throw new Error('bad'); }); ok++; state.photoInaccessible.delete(a.id); }
+    catch (e) { state.photoInaccessible.add(a.id); fails.push(a); }
+  }
+  zone.innerHTML = '<div class="panel"><h3>Résultat du test photos</h3><p>' + ok + '/' + candidates.length + ' photo(s) affichées via Apps Script.</p>' +
+    (fails.length ? '<p><b>Photo(s) inaccessible(s) :</b></p><ul>' + fails.map(a => '<li>' + esc(a.bci) + ' · ' + esc(a.article) + ' · N°OF ' + esc(a.of || '—') + ' — <a href="#" data-fiche="' + esc(a.id) + '">fiche</a></li>').join('') + '</ul><p class="small muted">Causes usuelles : fichier supprimé de Drive, lien copié différent, fichier non-image. Vérifiez la colonne Perspective à la source.</p>' : '<p class="muted">Toutes les photos testées s\'affichent ✓</p>') + '</div>';
+  wireFicheButtons(zone);
+  renderAnomalies();
+}
+
+/* ---------------- Paramètres (admin) ---------------- */
+async function renderParams() {
+  if (state.profile.role !== 'admin') return;
+  if (!state.settings) {
+    try {
+      const r = await apiCall('getSettings', {});
+      if (r.ok) state.settings = r;
+    } catch (e) { toast(e.message, 'err'); }
+  }
+  const s = state.settings || { ateliers: state.ateliers, workers: state.workers, codes: { admin: '', visiteur: '', ateliers: {} } };
+  $('#paramAteliers').value = (s.ateliers || state.ateliers).join('\n');
+  const zone = $('#paramWorkersZone');
+  zone.innerHTML = (s.ateliers || state.ateliers).map(at =>
+    '<label class="f">Ouvriers — ' + esc(at) + ' (un par ligne)</label><textarea class="paramWorkers" data-at="' + esc(at) + '" rows="5">' + esc(((s.workers || {})[at] || []).join('\n')) + '</textarea>'
+  ).join('');
+  $('#paramCodeAdmin').value = (s.codes && s.codes.admin) || '';
+  $('#paramCodeVisiteur').value = (s.codes && s.codes.visiteur) || '';
+  const codesAt = (s.codes && s.codes.ateliers) || {};
+  $('#paramAtelierCodes').innerHTML = '<label class="f">Codes par atelier (un code par chef d\'atelier)</label>' +
+    (s.ateliers || state.ateliers).map(at => '<div class="rowflex" style="margin-bottom:6px"><div class="muted" style="align-self:center"><b>' + esc(at) + '</b></div><div><input type="text" class="paramCodeAtelier" data-at="' + esc(at) + '" value="' + esc(codesAt[at] || '') + '"></div></div>').join('');
+}
+
+/* ---------------- Init / événements ---------------- */
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  $('#themeBtn').textContent = t === 'dark' ? '☀️' : '🌙';
+  localStorage.setItem('mmi_theme', t);
+}
+function enterApp(profile) {
+  $('#loginView').classList.add('hidden');
+  $('#appView').classList.remove('hidden');
+  $('#demoBanner').classList.toggle('hidden', !DEMO);
+  if (!state.atelierCourant) state.atelierCourant = profile.role === 'atelier' ? profile.atelier : null;
+  visibleViews();
+  const def = profile.role === 'atelier' ? 'atelier' : 'dashboard';
+  showView(def);
+  loadData().then(() => { renderAll(); processQueue(); });
+}
+async function tryLogin(code) {
+  const btn = $('#loginBtn'); btn.disabled = true; btn.textContent = 'Connexion…';
+  $('#loginError').classList.add('hidden');
+  try {
+    const profile = await login(code);
+    enterApp(profile);
+  } catch (e) {
+    const box = $('#loginError'); box.textContent = '❌ ' + e.message; box.classList.remove('hidden');
+  } finally { btn.disabled = false; btn.textContent = 'Se connecter'; }
+}
+function init() {
+  applyTheme(localStorage.getItem('mmi_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  $('#themeBtn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  if (DEMO) {
+    $('#loginDemoBanner').classList.remove('hidden');
+    $('.login-help').innerHTML += '<br><b style="color:#c8102e">Codes démo :</b> DEMO-ADMIN (admin) · DEMO-A / DEMO-B / DEMO-C / DEMO-LASER (chefs) · DEMO-VISITEUR (lecture seule).';
+  }
+  $('#loginForm').onsubmit = ev => { ev.preventDefault(); tryLogin($('#codeInput').value); };
+  $('#visitBtn').onclick = () => {
+    if (DEMO) tryLogin('__DEMO_VISITEUR__');
+    else if ((CFG.VISITOR_CODE || '').trim()) tryLogin(CFG.VISITOR_CODE);
+    else { $('#codeInput').focus(); toast('Entrez le code visiteur fourni par l’administrateur.', 'err', 5000); }
+  };
+  $('#logoutBtn').onclick = logout;
+  $('#refreshBtn').onclick = () => { loadData().then(() => toast('Données actualisées ✓', 'ok', 1800)); };
+  $$('#mainNav button').forEach(b => b.onclick = () => showView(b.dataset.view));
+  // Recherche
+  let deb;
+  const debounced = fn => ev => { clearTimeout(deb); deb = setTimeout(() => { state.pages.search = 1; fn(); }, 160); };
+  $('#searchQ').addEventListener('input', debounced(renderSearch));
+  ['fAtelier', 'fStatut', 'fTole', 'fCouleur', 'fSemaine', 'fDateDebut', 'fDateFin', 'fRetard'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener('change', () => { state.pages.search = 1; renderSearch(); });
+  });
+  $('#searchPrev').onclick = () => { if (state.pages.search > 1) { state.pages.search--; renderSearch(); } };
+  $('#searchNext').onclick = () => { state.pages.search++; renderSearch(); };
+  $('#exportExcelBtn').onclick = () => exportExcel(filteredSearch());
+  $('#exportPdfBtn').onclick = () => exportPdf(filteredSearch());
+  // Planification
+  $('#planSearch').addEventListener('input', () => { state.pages.plan = 1; renderPlanif(); });
+  $('#planToleFilter').onchange = () => { state.pages.plan = 1; renderPlanif(); };
+  $('#planAssignBtn').onclick = assignSelected;
+  $('#planPrev').onclick = () => { if (state.pages.plan > 1) { state.pages.plan--; renderPlanif(); } };
+  $('#planNext').onclick = () => { state.pages.plan++; renderPlanif(); };
+  // Atelier
+  $$('#atelierTabs button').forEach(b => b.onclick = () => { state.atelierTab = b.dataset.tab; state.pages.atelier = 1; renderAtelier(); });
+  $('#atelierSearch').addEventListener('input', () => { state.pages.atelier = 1; renderAtelier(); });
+  $('#atelierSort').onchange = () => renderAtelier();
+  $('#atelierPrev').onclick = () => { if (state.pages.atelier > 1) { state.pages.atelier--; renderAtelier(); } };
+  $('#atelierNext').onclick = () => { state.pages.atelier++; renderAtelier(); };
+  // Anomalies
+  $('#anomFilter').onchange = () => { state.pages.anom = 1; renderAnomalies(); };
+  $('#testPhotosBtn').onclick = testPhotos;
+  $('#anomPrev').onclick = () => { if (state.pages.anom > 1) { state.pages.anom--; renderAnomalies(); } };
+  $('#anomNext').onclick = () => { state.pages.anom++; renderAnomalies(); };
+  // Paramètres
+  $('#paramSaveBtn').onclick = async () => {
+    const ateliers = $('#paramAteliers').value.split('\n').map(x => x.trim()).filter(Boolean);
+    const workers = {};
+    $$('.paramWorkers').forEach(t => workers[t.dataset.at] = t.value.split('\n').map(x => x.trim()).filter(Boolean));
+    const codesAt = {};
+    $$('.paramCodeAtelier').forEach(i => { if (i.value.trim()) codesAt[i.dataset.at] = i.value.trim(); });
+    const payload = { ateliers, workers, codes: { admin: $('#paramCodeAdmin').value.trim(), visiteur: $('#paramCodeVisiteur').value.trim(), ateliers: codesAt } };
+    try {
+      const r = await apiCall('saveSettings', payload);
+      if (!r.ok) throw new Error(r.error);
+      state.ateliers = payload.ateliers; state.workers = payload.workers; state.settings = null;
+      toast('✓ Paramètres enregistrés dans Apps Script (Script Properties).', 'ok');
+      buildFilterOptions(); renderAll();
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  $('#genIdsBtn').onclick = () => {
+    openConfirm('Générer les ID manquants', '<p>Cette action crée un ID <b>MMI-######</b> pour chaque ligne sans ID.</p><p><b>⚠ DONNE est alimentée par IMPORTRANGE</b> (constaté le 28/12/2026) : si la source est triée ou des lignes sont insérées au milieu, les ID existants peuvent ne plus correspondre aux articles. Confirmez uniquement si les ajouts se font <b>en fin de source</b> (idéalement après test sur une copie).</p>', 'Oui, générer les ID manquants', async () => {
+      try {
+        const r = await apiCall('generateIds', { confirmImportRisk: true });
+        if (!r.ok) throw new Error(r.error);
+        $('#genIdsMsg').textContent = 'ID créés : ' + (r.generated || 0);
+        toast('ID générés : ' + (r.generated || 0), 'ok');
+        await loadData();
+      } catch (e) { $('#genIdsMsg').textContent = e.message; toast(e.message, 'err', 6000); }
+    });
+  };
+  // Modale + lightbox
+  $('#modalBack').addEventListener('click', e => { if (e.target.id === 'modalBack') closeModal(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeModal(); $('#lightbox').classList.add('hidden'); } });
+  $('#lightbox').onclick = () => $('#lightbox').classList.add('hidden');
+  document.addEventListener('click', e => {
+    const f = e.target.closest('[data-fiche]');
+    if (f) { e.preventDefault(); openFiche(f.dataset.fiche); }
+  });
+  // Hors-ligne : retenter la file au retour du réseau
+  window.addEventListener('online', () => { if (state.profile) processQueue(); });
+  // Actualisation régulière (sans écraser une saisie en cours dans une carte)
+  const refreshSec = CFG.REFRESH_SECONDS || 120;
+  if (refreshSec > 0) setInterval(() => {
+    if (!state.profile || document.hidden) return;
+    const editing = document.activeElement && document.activeElement.closest && document.activeElement.closest('.acard');
+    if (editing) return;
+    loadData(true);
+  }, refreshSec * 1000);
+  // PWA
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+  let deferredPrompt = null;
+  window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault(); deferredPrompt = e;
+    $('#installZone').innerHTML = '<button class="btn" id="installBtn">📲 Installer l\'application</button>';
+    $('#installBtn').onclick = async () => { if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; $('#installZone').innerHTML = ''; } };
+  });
+  renderQueueBanner();
+  // Restauration de session
+  try {
+    const sess = JSON.parse(localStorage.getItem('mmi_session') || 'null');
+    if (sess && sess.code) {
+      state.code = sess.code; state.profile = sess.profile;
+      enterApp(sess.profile);
+    }
+  } catch (e) { /* session illisible : écran de connexion */ }
+  if (DEMO) initDemo();
+}
+document.addEventListener('DOMContentLoaded', init);
