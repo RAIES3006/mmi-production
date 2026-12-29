@@ -13,6 +13,20 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const PAGE = 25, PAGE_CARDS = 10;
+/* ---- v7.3 : icônes SVG + nettoyage des valeurs corrompues ---- */
+const ico = (name, cls) => '<svg class="ico' + (cls ? ' ' + cls : '') + '" aria-hidden="true" focusable="false"><use href="#i-' + name + '"/></svg>';
+function cleanText(v){ return String(v == null ? '' : v).replace(/\s*\\n\s*/g,' ').replace(/\s+/g,' ').trim(); }
+function sanitizeArticle(a){
+  if(!a) return a;
+  a.article = cleanText(a.article); a.bci = cleanText(a.bci);
+  let coul = cleanText(a.couleur);
+  if(/^(Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b.*\b(GMT|UTC)\b/i.test(coul) || /^\d{1,2}\/\d{1,2}\/(19|20)\d{2}$/.test(coul)){
+    a.alertes = a.alertes || []; if(!a.alertes.includes('Couleur à vérifier')) a.alertes.push('Couleur à vérifier');
+    coul = 'À vérifier';
+  }
+  a.couleur = coul;
+  return a;
+}
 
 const DEFAULT_ATELIERS = ['Atelier A', 'Atelier B', 'Atelier C', 'Cintrage et soudure laser'];
 const DEFAULT_WORKERS = {
@@ -48,7 +62,7 @@ function parseISO(s) {
   return null;
 }
 function fmtFR(iso) {
-  const d = parseISO(iso); if (!d) return esc(iso || '');
+  const d = parseISO(iso); if (!d) return (!iso || String(iso).length > 12) ? '—' : esc(iso);
   return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
 }
 function isoWeekKey(d) {
@@ -382,7 +396,7 @@ async function loadData(silent, force) {
   try {
     const r = await apiCall('getData', force ? { force: true } : {});
     if (!r.ok) throw new Error(r.error || 'Lecture impossible');
-    state.articles = (r.articles || []).filter(a => String(a.of || '').trim() !== '').map(a => { a.statut = a.statut || computeStatut(a); a.enRetard = isLate(a); return a; }); // v3 : sans N°OF = invisible/non compté
+    state.articles = (r.articles || []).filter(a => String(a.of || '').trim() !== '').map(a => { sanitizeArticle(a); a.statut = computeStatut(a); a.enRetard = isLate(a); return a; }); // v3 : sans N°OF = invisible/non compté
     if (r.ateliers) state.ateliers = r.ateliers;
     if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
   if (r.workersDetail && Object.keys(r.workersDetail).length) state.workersDetail = r.workersDetail;
@@ -418,9 +432,10 @@ function visibleViews() {
   buildSideAteliers();
 }
 function showView(v) {
+  if (v === 'anomalies' && state.profile && state.profile.role !== 'admin') v = 'atelier'; // v7.3 : garde intégrée (avant : réécriture globale en fin de fichier)
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
-  $$('#mainNav button').forEach(b => { let act = b.dataset.view === v; if (act && v === 'atelier' && b.dataset.atelier) act = b.dataset.atelier === (state.atelierCourant || ''); b.classList.toggle('active', act); });
+  $$('#mainNav button').forEach(b => { let act = b.dataset.view === v; if (act && v === 'atelier' && b.dataset.atelier) act = b.dataset.atelier === (state.atelierCourant || ''); b.classList.toggle('active', act); if(act) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
   const _lbl = { portail:'Portail des services', dashboard:'Direction — Tableau de bord', planif:'Planification', atelier:'Mon atelier', recherche:'Recherche', analyses:'Analyses', anomalies:'Anomalies & photos', params:'Paramètres' };
   const _bc = $('#breadcrumb'); if (_bc) _bc.innerHTML = 'Portail <span style="margin:0 6px">/</span> <b>' + (v === 'atelier' ? ((state.atelierCourant === '__LASER_OP__') ? 'Cintrage et soudure laser (opération)' : (state.atelierCourant || 'Mon atelier')) : (_lbl[v] || v)) + '</b>';
   renderAll(); window.scrollTo({ top: 0 });
@@ -458,16 +473,16 @@ function buildSideAteliers() {
   state._sideAtKey = key;
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412'];
   const ats = (state.ateliers || []).filter(at => !isLaserAtelier(at)).filter(at => role !== 'atelier' || (state.profile && state.profile.atelier === at));
-  zone.innerHTML = ats.map((at, i) => '<button data-view="atelier" data-role="admin,atelier" data-atelier="' + esc(at) + '"><span class="nav-dot" style="background:' + palette[i % palette.length] + '"></span><span class="nav-label">' + esc(at) + '</span><span class="nav-count hidden" data-count-for="atelier:' + esc(at) + '"></span></button>').join('');
+  zone.innerHTML = ats.map((at, i) => '<button data-view="atelier" data-role="admin,atelier" data-atelier="' + esc(at) + '"><span class="nav-ico" style="color:' + palette[i % palette.length] + '">' + ico('factory') + '</span><span class="nav-label">' + esc(at) + '</span><span class="nav-count hidden" data-count-for="atelier:' + esc(at) + '"></span></button>').join('');
   $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.pages.atelier = 1; showView('atelier'); });
 }
 function svcStats(list) {
   return { total: list.length, done: list.filter(a => ['Terminé', 'Sorti', 'Exporté'].includes(a.statut || computeStatut(a))).length, late: list.filter(isLate).length };
 }
-function svcCard(color, title, desc, stats, open) {
-  return '<article class="svc-card" style="border-top:4px solid ' + color + '"><div class="svc-head"><h3>' + esc(title) + '</h3></div><div class="svc-body"><p>' + esc(desc) + '</p><div class="svc-stats">' +
+function svcCard(color, title, desc, stats, open, icon) {
+  return '<article class="svc-card" style="border-top:4px solid ' + color + '"><div class="svc-head">' + (icon ? '<span class="svc-ico">' + ico(icon) + '</span>' : '') + '<h3>' + esc(title) + '</h3></div><div class="svc-body"><p>' + esc(desc) + '</p><div class="svc-stats">' +
     stats.map(st => '<div><b' + (st[2] ? ' class="bad"' : '') + '>' + st[0] + '</b><span>' + esc(st[1]) + '</span></div>').join('') +
-    '</div><button type="button" class="svc-open" data-open="' + esc(open) + '">Ouvrir le service</button></div></article>';
+    '</div><button type="button" class="svc-open" data-open="' + esc(open) + '">' + ico('arrow') + '<span>Ouvrir le service</span></button></div></article>';
 }
 function renderPortail() {
   const A = state.articles || [];
@@ -479,25 +494,25 @@ function renderPortail() {
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412'];
   const cards = [];
   const sDir = svcStats(A);
-  cards.push(svcCard('#14607c', 'Direction', 'Vue globale : avancement, retards et blocages.', [[sDir.total, 'OF'], [sDir.done, 'Terminés'], [sDir.late, 'En retard', sDir.late > 0]], 'dashboard'));
+  cards.push(svcCard('#14607c', 'Direction', 'Vue globale : avancement, retards et blocages.', [[sDir.total, 'OF'], [sDir.done, 'Terminés'], [sDir.late, 'En retard', sDir.late > 0]], 'dashboard', 'chart'));
   if (role === 'admin') {
     const np = A.filter(a => (a.statut || computeStatut(a)) === 'Non planifié').length;
-    cards.push(svcCard('#6d28d9', 'Planification', 'Affecter les articles aux ateliers et aux semaines, gérer l’opération laser Oui/Non.', [[np, 'Non planifiés'], [sDir.total, 'OF'], [sDir.late, 'En retard', sDir.late > 0]], 'planif'));
+    cards.push(svcCard('#6d28d9', 'Planification', 'Affecter les articles aux ateliers et aux semaines, gérer l’opération laser Oui/Non.', [[np, 'Non planifiés'], [sDir.total, 'OF'], [sDir.late, 'En retard', sDir.late > 0]], 'planif', 'calendar'));
   }
   (state.ateliers || []).filter(at => !isLaserAtelier(at)).forEach((at, i) => {
     if (role === 'atelier' && state.profile.atelier !== at) return;
     const s = svcStats(A.filter(a => a.atelier === at));
-    cards.push(svcCard(palette[i % palette.length], at, 'Suivi des travaux de cet atelier.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:' + at));
+    cards.push(svcCard(palette[i % palette.length], at, 'Suivi des travaux de cet atelier.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:' + at, 'factory'));
   });
   if (role !== 'visiteur') {
     const s = svcStats(A.filter(a => a.laser === 'Oui' || isLaserAtelier(a.atelier)));
-    cards.push(svcCard('#334155', 'Cintrage et soudure laser', 'Opération transversale : articles marqués « Oui » et leurs semaines laser.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:__LASER_OP__'));
+    cards.push(svcCard('#334155', 'Cintrage et soudure laser', 'Opération transversale : articles marqués « Oui » et leurs semaines laser.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:__LASER_OP__', 'zap'));
   }
-  cards.push(svcCard('#64748b', 'Recherche', 'Retrouver un article par OF, BCI, article, couleur ou ouvrier.', [[sDir.total, 'OF'], [(state.ateliers || []).length, 'Ateliers'], [sDir.late, 'En retard', sDir.late > 0]], 'recherche'));
+  cards.push(svcCard('#64748b', 'Recherche', 'Retrouver un article par OF, BCI, article, couleur ou ouvrier.', [[sDir.total, 'OF'], [(state.ateliers || []).length, 'Ateliers'], [sDir.late, 'En retard', sDir.late > 0]], 'recherche', 'search'));
   if (role === 'admin') {
-    cards.push(svcCard('#0f766e', 'Analyses', 'Charges, délais, blocages et activité par atelier et par ouvrier.', [[sDir.total, 'OF'], [sDir.done, 'Terminés'], [bloques, 'Bloqués', bloques > 0]], 'analyses'));
-    cards.push(svcCard('#b91c1c', 'Anomalies & photos', 'Photos manquantes, quantités vides, N°OF dupliqués et incohérences.', [[A.filter(a => (a.alertes || []).length).length, 'Anomalies'], [sDir.total, 'OF'], [retards, 'En retard', retards > 0]], 'anomalies'));
-    cards.push(svcCard('#334155', 'Paramètres', 'Ateliers, ouvriers (feuille OUVRIERS), codes d’accès et audit des N°OF.', [[(state.ateliers || []).length, 'Ateliers'], [sDir.total, 'OF'], [0, 'Codes en Sheet']], 'params'));
+    cards.push(svcCard('#0f766e', 'Analyses', 'Charges, délais, blocages et activité par atelier et par ouvrier.', [[sDir.total, 'OF'], [sDir.done, 'Terminés'], [bloques, 'Bloqués', bloques > 0]], 'analyses', 'trending'));
+    cards.push(svcCard('#b91c1c', 'Anomalies & photos', 'Photos manquantes, quantités vides, N°OF dupliqués et incohérences.', [[A.filter(a => (a.alertes || []).length).length, 'Anomalies'], [sDir.total, 'OF'], [retards, 'En retard', retards > 0]], 'anomalies', 'alert'));
+    cards.push(svcCard('#334155', 'Paramètres', 'Ateliers, ouvriers (feuille OUVRIERS), codes d’accès et audit des N°OF.', [[(state.ateliers || []).length, 'Ateliers'], [sDir.total, 'OF'], [0, 'Codes en Sheet']], 'params', 'settings'));
   } else if (role === 'atelier') {
     
   }
@@ -885,7 +900,7 @@ function atelierEditFieldsHTML(a) {
     '<label class="f">Remarques</label><textarea class="js-remarques" placeholder="Remarques de l&#39;atelier…">' + esc(a.remarques || '') + '</textarea>' +
     (a.dateDebut || a.dateFin || a.dateSortie ? '<p class="small muted">Début : ' + fmtFR(a.dateDebut) + ' · Fin : ' + fmtFR(a.dateFin) + ' · Sortie : ' + fmtFR(a.dateSortie) + '</p>' : '') +
     '<div class="actions">' +
-      '<button class="btn ok big js-start">▶ Démarrer</button>' +
+      '<button class="btn ok big js-start">' + ico('play') + '<span>Démarrer</span></button>' +
       '<button class="btn warn big js-block">Bloquer</button>' +
       '<button class="btn primary big js-finish">Terminer</button>' +
       '<button class="btn big js-out">Sortie atelier</button>' +
@@ -934,7 +949,7 @@ function atelierCardHTML(a) {
     '<label class="f">Remarques</label><textarea class="js-remarques" placeholder="Remarques de l&#39;atelier…">' + esc(a.remarques || '') + '</textarea>' +
     (a.dateDebut || a.dateFin || a.dateSortie ? '<p class="small muted">Début : ' + fmtFR(a.dateDebut) + ' · Fin : ' + fmtFR(a.dateFin) + ' · Sortie : ' + fmtFR(a.dateSortie) + '</p>' : '') +
     '<div class="actions">' +
-      '<button class="btn ok big js-start">▶ Démarrer</button>' +
+      '<button class="btn ok big js-start">' + ico('play') + '<span>Démarrer</span></button>' +
       '<button class="btn warn big js-block">Bloquer</button>' +
       '<button class="btn primary big js-finish">Terminer</button>' +
       '<button class="btn big js-out">Sortie atelier</button>' +
@@ -1011,7 +1026,7 @@ function wireAtelierCards() {
       else go();
     };
     card.querySelector('.js-block').onclick = () => {
-      openModal('<div class="mhead"><h2>Bloquer l\'article</h2><button class="btn" data-close>✕</button></div>' +
+      openModal('<div class="mhead"><h2>Bloquer l\'article</h2><button class="btn" data-close aria-label="Fermer">' + ico('x') + '</button></div>' +
         '<p class="muted small">Motif <b>obligatoire</b> (contrôlé aussi côté serveur). Il sera ajouté aux remarques et à l\'historique.</p>' +
         '<label class="f">Bloquer</label><select id="blockWhat"><option value="Soudure">Soudure</option><option value="Dressage">Dressage</option><option value="Les deux">Soudure + Dressage</option></select>' +
         '<label class="f">Motif du blocage</label><textarea id="blockMotif" placeholder="Ex. manque de tôle, panne machine, pièce en attente…"></textarea>' +
@@ -1103,10 +1118,9 @@ function exportPdf(list) {
   const visiteur = state.profile.role === 'visiteur';
   const rows = list.slice(0, 500).map(a =>
     '<tr><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + esc(a.statut || computeStatut(a)) + '</td>' + (visiteur ? '' : '<td>' + esc(a.assembleurs) + '</td><td>' + esc(a.soudeurs) + '</td>') + '</tr>').join('');
-  $('#printArea').innerHTML = '<h2>MMI — Moderne Métal International · Export du ' + fmtFR(todayISO()) + ' (' + list.length + ' article(s))</h2>' +
+  $('#printArea').innerHTML = '<div class="print-head"><img src="assets/logo.png" alt="MMI"><div><h2>MMI — Moderne Métal International</h2><p>Export du ' + fmtFR(todayISO()) + ' · ' + list.length + ' article(s)' + (list.length > 500 ? ' · 500 premiers affichés ci-dessous' : '') + '</p></div></div>' +
     '<table border="1" cellspacing="0" cellpadding="5" style="border-collapse:collapse;width:100%;font-size:11px"><thead><tr><th>BCI</th><th>N°OF</th><th>ARTICLE</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Atelier</th><th>Statut</th>' + (visiteur ? '' : '<th>Assembleurs</th><th>Soudeurs</th>') + '</tr></thead><tbody>' + rows + '</tbody></table>';
-  const pa = $('#printArea'); pa.classList.remove('hidden');
-  setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hidden'), 500); }, 60);
+  doPrint(null, '');
 }
 function downloadBlob(blob, name) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
@@ -1118,7 +1132,7 @@ function openModal(html) { $('#modalBox').innerHTML = html; $('#modalBack').clas
   $$('#modalBox [data-close]').forEach(b => b.onclick = closeModal); }
 function closeModal() { $('#modalBack').classList.add('hidden'); }
 function openConfirm(title, bodyHTML, okLabel, onOk) {
-  openModal('<div class="mhead"><h2>' + esc(title) + '</h2><button class="btn" data-close>✕</button></div><div>' + bodyHTML + '</div>' +
+  openModal('<div class="mhead"><h2>' + esc(title) + '</h2><button class="btn" data-close aria-label="Fermer">' + ico('x') + '</button></div><div>' + bodyHTML + '</div>' +
     '<div class="rowflex" style="margin-top:14px"><button class="btn big" data-close>Annuler</button><button class="btn primary big" id="confirmOk">' + esc(okLabel) + '</button></div>');
   $('#confirmOk').onclick = async () => { closeModal(); await onOk(); };
 }
@@ -1155,8 +1169,7 @@ function printFiche(a) {
     '</table>' +
     (a.alertes && a.alertes.length ? '<h3>Alertes</h3><ul>' + a.alertes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
     '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · N°OF : ' + esc(a.of || '—') + '</p></div>';
-  const pa = $('#printArea'); pa.classList.remove('hidden');
-  setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hidden'), 600); }, 250);
+  doPrint(null, 'fiche');
 }
 function openFiche(id) {
   const a = state.articles.find(x => x.id === id); if (!a) return;
@@ -1192,11 +1205,11 @@ function openFiche(id) {
   openModal(
     '<div class="fiche-head"><div><h2>' + esc(a.article || 'Article') + '</h2>' +
     '<p class="fiche-sub">BCI ' + esc(a.bci || '—') + ' · N°OF ' + esc(a.of || '—') + ' · ' + esc(a.couleur || '—') + ' · Réf. N°OF ' + esc(a.id || a.of || '—') + '</p></div>' +
-    '<button class="btn" data-close>✕</button></div>' +
+    '<button class="btn" data-close aria-label="Fermer">' + ico('x') + '</button></div>' +
     '<p style="margin:10px 0 0">' + statutBadge(a) + (jRestants != null ? ' <span class="badge st-Planifié">' + jRestants + ' j restants</span>' : '') + '</p>' +
     alerts.map(z => '<div class="falert ' + z.cls + '">' + esc(z.txt) + '</div>').join('') +
     '<div class="fiche-actions">' +
-      '<button class="btn" id="fichePrint">Imprimer la fiche</button>' +
+      '<button class="btn" id="fichePrint">' + ico('printer') + '<span>Imprimer la fiche</span></button>' +
       (a.photoUrl ? '<a class="btn" href="' + esc(a.photoUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">Ouvrir la photo dans Drive ↗</a>' : '') +
       (role === 'atelier' ? '<button class="btn primary" id="ficheGoAtelier">Ouvrir dans « Mon atelier »</button>' : '') +
     '</div>' +
@@ -1441,7 +1454,7 @@ async function renderParams() {
 /* ---------------- Init / événements ---------------- */
 function applyTheme(t) {
   document.documentElement.setAttribute('data-theme', t);
-  $('#themeBtn').textContent = t === 'dark' ? 'Clair' : 'Sombre';
+  $('#themeBtn').innerHTML = ico(t === 'dark' ? 'sun' : 'moon') + '<span>' + (t === 'dark' ? 'Thème clair' : 'Thème sombre') + '</span>';
   localStorage.setItem('mmi_theme', t);
 }
 function enterApp(profile) {
@@ -1462,7 +1475,7 @@ async function tryLogin(code) {
     enterApp(profile);
   } catch (e) {
     const box = $('#loginError'); box.textContent = '' + e.message; box.classList.remove('hidden');
-  } finally { btn.disabled = false; btn.textContent = 'Se connecter'; }
+  } finally { btn.disabled = false; btn.innerHTML = ico('arrow') + '<span>Se connecter</span>'; }
 }
 function init() {
   applyTheme(localStorage.getItem('mmi_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
@@ -1636,34 +1649,40 @@ function planTable(at) {
   const rows = state.articles.filter(a => at === 'Cintrage' ? a.cintrage === 'Oui' : at === 'Soudure laser' ? a.laser === 'Oui' : a.atelier === at)
     .map(a => [at === 'Cintrage' ? opWeek(a, a.cintrageDebut) : at === 'Soudure laser' ? opWeek(a, a.laserDebut) : weekOfArticle(a), a])
     .filter(r => !['Sorti', 'Exporté'].includes(r[1].statut)).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
-  return '<h2>Planning — ' + esc(at) + '</h2><p>Édité le ' + fmtFR(todayISO()) + ' · ' + rows.length + ' article(s)</p><table class="tbl"><thead><tr>' +
+  return '<div class="print-head"><img src="assets/logo.png" alt="MMI"><div><h2>Planning — ' + esc(at) + '</h2><p>Édité le ' + fmtFR(todayISO()) + ' · ' + rows.length + ' article(s) · Moderne Métal International</p></div></div><table class="tbl"><thead><tr>' +
     ['Semaine', 'Article', 'BCI', 'N°OF', 'Qté', 'Couleur', 'Date exigée', 'Cintrage', 'Soudure laser', 'Statut'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
     rows.map(([w, a]) => '<tr>' + [w || '—', a.article, a.bci, a.of || '—', a.qte, a.couleur || '—', fmtFR(a.dateExigee), a.cintrage === 'Oui' ? 'OUI' : 'NON', a.laser === 'Oui' ? 'OUI' : 'NON', a.statut || computeStatut(a)].map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 }
-function printArea(html) {
-  $('#printArea').innerHTML = html; document.body.classList.add('print-plan'); window.print();
+function doPrint(html, mode) {
+  const pa = $('#printArea'); if (!pa) { window.print(); return; }
+  if (typeof html === 'string') pa.innerHTML = html;
+  pa.classList.remove('hidden');
+  document.body.classList.remove('printing', 'printing-fiche', 'print-plan');
+  document.body.classList.add(mode === 'fiche' ? 'printing-fiche' : 'printing');
+  const done = () => { document.body.classList.remove('printing', 'printing-fiche', 'print-plan'); };
+  window.addEventListener('afterprint', done, { once: true });
+  setTimeout(() => { window.print(); setTimeout(done, 800); }, mode === 'fiche' ? 300 : 120);
 }
-window.addEventListener('afterprint', () => document.body.classList.remove('print-plan'));
+function printArea(html) { doPrint(html, ''); }
+window.addEventListener('afterprint', () => document.body.classList.remove('printing', 'printing-fiche', 'print-plan'));
 function filterGrid() {
   const v = $('#gridFilter') ? $('#gridFilter').value : '';
   $$('#planningGrid tbody tr').forEach(tr => { const n = tr.classList.contains('plan-laser-row') ? 'Soudure laser' : (tr.dataset.row || tr.querySelector('th').textContent); tr.hidden = !!v && n !== v; });
 }
 (function () {
-  const pa = document.createElement('div'); pa.id = 'printArea'; document.body.append(pa);
   const bar = document.createElement('div'); bar.className = 'rowflex';
-  bar.innerHTML = '<select id="gridFilter" aria-label="Filtrer par atelier"></select><button type="button" class="btn" id="gridPrint">Imprimer</button>';
+  bar.innerHTML = '<select id="gridFilter" aria-label="Filtrer par atelier"></select><button type="button" class="btn" id="gridPrint">' + ico('printer') + '<span>Imprimer</span></button>';
   $('#planningGrid').before(bar);
   const sel = $('#gridFilter');
   const fill = () => { const v = sel.value; sel.innerHTML = '<option value="">Tous les ateliers</option>' + state.ateliers.concat('Cintrage', 'Soudure laser').map(x => '<option>' + esc(x) + '</option>').join(''); sel.value = v; };
   fill(); sel.onfocus = fill; sel.onchange = filterGrid;
   $('#gridPrint').onclick = () => printArea(sel.value ? planTable(sel.value) : '<h2>Planning par semaine</h2>' + $('#planningGrid').innerHTML);
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.textContent = 'Planning de l’atelier';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'btn primary'; b.innerHTML = ico('calendar') + '<span>Planning de l’atelier</span>';
   $('#atelierSwitchZone').before(b);
   b.onclick = () => {
     const at = state.atelierCourant === '__LASER_OP__' ? 'Soudure laser' : state.atelierCourant;
-    openModal('<div style="overflow:auto">' + planTable(at) + '</div><button type="button" class="btn primary" id="modalPrint">Imprimer</button> <button type="button" class="btn" id="modalShut">Fermer</button>');
+    openModal('<div style="overflow:auto">' + planTable(at) + '</div><button type="button" class="btn primary" id="modalPrint">' + ico('printer') + '<span>Imprimer</span></button> <button type="button" class="btn" id="modalShut">' + ico('x') + '<span>Fermer</span></button>');
     $('#modalPrint').onclick = () => printArea(planTable(at)); $('#modalShut').onclick = closeModal;
   };
-  const show = showView;
-  showView = v => show(v === 'anomalies' && state.profile && state.profile.role !== 'admin' ? 'atelier' : v);
+  /* v7.3 : la garde « anomalies réservé admin » est intégrée dans showView(). */
 })();

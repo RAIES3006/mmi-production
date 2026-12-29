@@ -1,9 +1,10 @@
 /* MMI Production — Service Worker (app-shell cache, hors-ligne lecture) */
-const CACHE = "mmi-v7.2.0";
+const CACHE = "mmi-v7.3.0";
 const SHELL = [
   "./", "./index.html", "./style.css", "./app.js", "./config.js",
   "./manifest.webmanifest", "assets/logo.png",
   "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
+  "assets/favicon-32.png", "assets/favicon-16.png",
   "assets/fonts/Plex-400.woff2", "assets/fonts/Plex-600.woff2", "assets/fonts/PlexCond-400.woff2", "assets/fonts/PlexCond-600.woff2"
 ];
 self.addEventListener("install", e => {
