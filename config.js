@@ -10,7 +10,7 @@ window.MMI_CONFIG = {
   // p. ex. https://script.google.com/macros/s/AKfycb.../exec
   // Laissez vide ("") => la plateforme démarre en MODE DÉMO
   // (données d'exemple, aucun accès à votre Sheet).
-  API_URL: "https://script.google.com/macros/s/AKfycbwiFKLPfTvkY5JhZCtr8wbolBKgg55B2F3SXgNf8XzorKpGC5Ml--IdQqNNFGwcztDerQ/exec",
+  API_URL: "https://script.google.com/macros/s/AKfycbw-GklFwpXG_sMiLYigp6ozNCcoJcCF1Kxd1OAP3Jtx2hYxS19z3GYASIhe3iM_-n4bSQ/exec",
 
   APP_NAME: "MMI Production",
   COMPANY: "Moderne Métal International",
