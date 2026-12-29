@@ -515,3 +515,20 @@ select.js-workers option:checked{background:var(--teal);color:#fff}
 .dd-list label{display:flex;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid var(--line);cursor:pointer}
 .dd-list input{width:20px;height:20px;accent-color:var(--navy)}
 [hidden]{display:none!important}
+
+/* ---- v7.2 ---- */
+:root{--laser:#334155;--laser-bg:#f4f6f8;--laser-line:#c3cad1}
+[data-theme="dark"]{--laser:#cbd5e1;--laser-bg:#151b22;--laser-line:#323c47}
+.laser-box{border:1px solid var(--laser-line)!important;border-left:4px solid var(--navy)!important;margin-bottom:8px}
+.nav-ico:empty,.bigico:empty{display:none}
+.actions .btn{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-bottom-width:3px!important;text-transform:uppercase;letter-spacing:.05em;font-size:.8rem;min-height:46px}
+.actions .js-start{border-bottom-color:var(--ok)!important}.actions .js-block{border-bottom-color:var(--warn)!important}
+.actions .js-finish,.actions .js-out{border-bottom-color:var(--navy)!important}
+.actions .js-save{background:var(--navy)!important;color:#fff!important;border-color:var(--navy)!important}
+.ftimeline{display:flex;overflow-x:auto}
+.ftimeline li{flex:1 0 100px;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:0 4px 8px}
+.ftimeline li::before{left:calc(50% + 12px);right:auto;top:11px;bottom:auto;width:calc(100% - 24px);height:2px}
+#printArea{display:none}
+@media print{body.print-plan>*:not(#printArea){display:none!important}body.print-plan{background:#fff;color:#000}
+body.print-plan #printArea{display:block;--ink:#000;color:#000}#printArea table{width:100%;border-collapse:collapse;font-size:10px}
+#printArea th,#printArea td{border:1px solid #777;padding:3px;color:#000;vertical-align:top}#printArea .plan-block{background:none!important;color:#000!important;display:block}@page{size:A4 landscape;margin:8mm}}
