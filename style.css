@@ -357,3 +357,22 @@ h2,h3,.stat .n{font-family:var(--font-cond);letter-spacing:.01em}
   .user-chip{display:none}
   .side-nav button{padding:9px 10px;font-size:.85rem}
 }
+
+/* ---------- v3 : barre supérieure simple + navigation par onglets ---------- */
+.topbar3{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:10px 18px;background:var(--card);border-bottom:3px solid var(--red);box-shadow:0 4px 14px rgba(15,18,25,.07)}
+.brand3{display:flex;align-items:center;gap:12px;min-width:0}
+.logo3{height:54px;width:auto;background:#fff;border-radius:8px;padding:3px 8px;border:1px solid var(--line)}
+.brand3-txt{line-height:1.15;color:var(--ink)}
+.brand3-txt b{display:block;font-family:var(--font-cond);font-size:1.08rem;white-space:nowrap}
+.brand3-txt span{color:var(--muted);font-size:.74rem;white-space:nowrap}
+.navpills{background:transparent}
+.navpills button .nav-count{margin-left:7px;background:var(--accent);color:#fff;border-radius:999px;min-width:20px;text-align:center;padding:0 6px;font-size:.7rem;font-weight:800;display:inline-block}
+.navpills button .nav-count.hidden{display:none}
+.crumbsline{color:var(--muted);font-size:.85rem;margin:0 0 10px}
+.crumbsline b{color:var(--ink)}
+@media (max-width:640px){
+  .topbar3{flex-wrap:wrap;gap:8px;padding:8px 12px}
+  .logo3{height:42px}
+  .brand3-txt span{display:none}
+  .crumbsline{font-size:.8rem}
+}
