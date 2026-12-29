@@ -166,21 +166,24 @@ async function loadPhoto(img) {
   const aid = img.dataset.aid || '';
   if (!fid) { img.src = svgPlaceholder(img.dataset.label || 'Sans photo'); return; }
   const size = parseInt(img.dataset.sz || '400', 10) || 400;
+  // v3 — 1) Miniature Drive directe (CDN Google, rapide quand le fichier est accessible par lien)
+  if (!DEMO) {
+    const direct = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w' + size;
+    const okDirect = await new Promise(res => {
+      const im = new Image(); let done = false;
+      const fin = v => { if (!done) { done = true; res(v); } };
+      im.onload = () => fin(true);
+      im.onerror = () => fin(false);
+      setTimeout(() => fin(false), 4000);
+      im.src = direct;
+    });
+    if (okDirect) { img.src = direct; return; }
+  }
+  // v3 — 2) Repli API Apps Script (fichiers privés, via DriveApp + cache serveur)
   try { img.src = await fetchPhotoDataUri(fid, size, aid); }
   catch (e1) {
-    // Repli rapide : miniature publique Drive, abandonnée après 8 s
-    const direct = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fid) + '&sz=w' + size;
-    let done = false;
-    const giveUp = function () {
-      if (done) return; done = true;
-      img.onload = null; img.onerror = null;
-      img.src = svgPlaceholder(img.dataset.label || 'Photo inaccessible');
-      if (aid) { state.photoInaccessible.add(aid); if (state.view === 'anomalies') renderAnomalies(); }
-    };
-    const timer = setTimeout(giveUp, 8000);
-    img.onload = function () { done = true; clearTimeout(timer); };
-    img.onerror = function () { clearTimeout(timer); giveUp(); };
-    img.src = direct;
+    img.src = svgPlaceholder(img.dataset.label || 'Photo inaccessible');
+    if (aid) { state.photoInaccessible.add(aid); if (state.view === 'anomalies') renderAnomalies(); }
   }
 }
 function photoImgHTML(a, cls, sizeLabel) {
@@ -287,11 +290,14 @@ function initDemo() {
     demoArticle({ id:'MMI-000004', bci:'26-02-003', of:'0017', article:'23-32365 Ensemble traverse AR', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0004/view', photoFileId:'DEMO-PHOTO-0004', qte:20, couleur:'GALVA', dateExigee:'2026-12-20', atelier:'Atelier B', priorite:'Urgente', semDebut:'2026-S50', semFin:'2026-S51', soudure:'Bloqué', assembleurs:'Khaled', soudeurs:'Sahbi', dressage:'En cours', remarques:'[BLOCAGE] Manque de tôle ép. 5mm', historique:'[15/12/2026] (Atelier B) Blocage — Manque de tôle ép. 5mm' }),
     demoArticle({ id:'MMI-000005', bci:'26-03-002', of:'', article:'AF6226-101 Montant Zingué', photoUrl:'', qte:8, couleur:'ZING', dateExigee:'2027-01-15', tole:'Non', atelier:'', remarques:'' }),
     demoArticle({ id:'MMI-000006', bci:'26-03-002', of:'0042', article:'AF6226-102 Plat pour porte', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0006/view', photoFileId:'DEMO-PHOTO-0006', qte:74, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'En cours', atelier:'Atelier C', priorite:'Normale', semDebut:'2027-S02', semFin:'2027-S03', soudure:'Pas commencé', dressage:'Pas commencé' }),
-    demoArticle({ id:'MMI-000007', bci:'26-04-001', of:'0042', article:'24-04195 Plat pour porte (doublon OF démo)', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0007/view', photoFileId:'DEMO-PHOTO-0007', _demoPhotoFail:true, qte:'', couleur:'BRUT', dateExigee:'2026-11-30', atelier:'Cintrage et soudure laser', semDebut:'2026-S49', semFin:'2026-S50', soudure:'Sans soudure', dressage:'Sans dressage' }),
+    demoArticle({ id:'MMI-000007', bci:'26-04-001', of:'0043', article:'24-04195 Plat pour porte', photoUrl:'https://drive.google.com/file/d/DEMO-PHOTO-0007/view', photoFileId:'DEMO-PHOTO-0007', _demoPhotoFail:true, qte:'', couleur:'BRUT', dateExigee:'2026-11-30', atelier:'', semDebut:'2026-S49', semFin:'2026-S50', soudure:'Sans soudure', dressage:'Sans dressage' }),
     demoArticle({ id:'MMI-000008', bci:'26-18-005', of:'', article:'AF6226-382', photoUrl:'', qte:2, couleur:'RAL 5020 TX', dateExigee:'2027-01-15', tole:'Oui', atelier:'' })
   ];
+  demoState.articles.forEach(a => { if (a.of) a.id = a.of; });
+  const _ofCount = {};
+  demoState.articles.forEach(a => { if (a.of) _ofCount[a.of] = (_ofCount[a.of] || 0) + 1; });
   demoState.articles.forEach(a => {
-    if (a.of === '0042') a.alertes.push('N°OF dupliqué (2×)');
+    if (a.of && _ofCount[a.of] > 1) a.alertes.push('N°OF dupliqué (' + _ofCount[a.of] + '×)');
     a.statut = computeStatut(a); a.enRetard = isLate(a);
   });
 }
@@ -318,7 +324,7 @@ async function demoDispatch(action, payload) {
   }
   if (!profile) return { ok: false, error: 'Code invalide (démo)' };
   if (action === 'getData') {
-    let arts = demoState.articles.map(a => demoStrip(a, profile));
+    let arts = demoState.articles.filter(a => String(a.of || '').trim() !== '').map(a => demoStrip(a, profile));
     if (profile.role === 'atelier') arts = arts.filter(a => a.atelier === profile.atelier);
     return { ok: true, profile, articles: arts, totalSansFiltre: demoState.articles.length, ateliers: state.ateliers, workers: profile.role === 'visiteur' ? {} : state.workers, serverTime: new Date().toISOString(), importDetected: true, newHeadersReady: true };
   }
@@ -349,7 +355,7 @@ async function demoDispatch(action, payload) {
     return { ok: true, ateliers: state.ateliers, workers: state.workers };
   }
   if (action === 'generateIds') return { ok: true, generated: 0, importDetected: true };
-  if (action === 'audit') return { ok: true, rapport: { lignes: demoState.articles.length } };
+  if (action === 'audit') { const _c = {}; demoState.articles.forEach(a => { if (a.of) _c[a.of] = (_c[a.of] || 0) + 1; }); return { ok: true, rapport: { lignes: demoState.articles.filter(a => a.of).length, sansOF: demoState.articles.filter(a => !a.of).length, ofDupliquesGroupes: Object.values(_c).filter(n => n > 1).length } }; }
   return { ok: false, error: 'Action démo inconnue : ' + action };
 }
 function historyLineDemo(profile, label) {
@@ -371,7 +377,7 @@ async function loadData(silent) {
   try {
     const r = await apiCall('getData', {});
     if (!r.ok) throw new Error(r.error || 'Lecture impossible');
-    state.articles = (r.articles || []).map(a => { a.statut = a.statut || computeStatut(a); a.enRetard = isLate(a); return a; });
+    state.articles = (r.articles || []).filter(a => String(a.of || '').trim() !== '').map(a => { a.statut = a.statut || computeStatut(a); a.enRetard = isLate(a); return a; }); // v3 : sans N°OF = invisible/non compté
     if (r.ateliers) state.ateliers = r.ateliers;
     if (r.workers && Object.keys(r.workers).length) state.workers = r.workers;
     state.loadedAt = r.serverTime || new Date().toISOString();
@@ -571,8 +577,8 @@ function renderPlanif() {
   $('#planList').innerHTML = '<p class="small muted">' + list.length + ' article(s) non planifié(s) · ' + state.planSelected.size + ' sélectionné(s) (la sélection survit au changement de page)</p>' +
     '<div class="tblwrap"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" id="planCheckAll" title="Tout cocher sur cette page"></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th></th></tr></thead><tbody>' +
     page.map(a =>
-      '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + (a.id ? '' : ' disabled title="ID manquant : générez d\'abord les ID (Paramètres → Générer les ID manquants)"') + ' aria-label="Sélectionner"></td>' +
-      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + (a.id ? '' : ' <span class="alertchip">ID manquant</span>') + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
+      '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + (a.id ? '' : ' disabled title="Sans N°OF : ligne exclue"') + ' aria-label="Sélectionner"></td>' +
+      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + '' + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
       '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : a.tole === 'En cours' ? '<span class="badge tole-encours">En cours</span>' : esc(a.tole || '—')) + '</td>' +
       '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>'
     ).join('') + (page.length ? '' : '<tr><td colspan="10" class="muted">Aucun article non planifié avec ces critères 🎉</td></tr>') + '</tbody></table></div>';
@@ -625,7 +631,7 @@ function renderPlanCell() {
 }
 async function assignSelected() {
   const ids = Array.from(state.planSelected).filter(Boolean);
-  if (!ids.length) { toast('Aucun article sélectionné avec ID. Si « ID manquant » partout : Paramètres → Générer les ID manquants, puis ↻ Actualiser.', 'err', 6000); return; }
+  if (!ids.length) { toast('Sélectionnez au moins un article (avec N°OF) à affecter.', 'err', 5000); return; }
   const fields = { 'Atelier': $('#planAtelier').value, 'Semaine début prévue': weekInputToStored($('#planSemDebut').value), 'Semaine fin prévue': weekInputToStored($('#planSemFin').value), 'Priorité': $('#planPriorite').value };
   const list = state.articles.filter(a => ids.includes(a.id));
   const warns = planWarnings(list, { semFin: $('#planSemFin').value });
@@ -744,7 +750,7 @@ function readCardFields(card) {
   };
 }
 async function saveArticle(id, fields, label, motif) {
-  if (!id) { toast('ID manquant pour cet article : générez d\'abord les ID (Paramètres), puis réessayez.', 'err', 6000); return false; }
+  if (!id) { toast('N°OF manquant pour cet article.', 'err', 6000); return false; }
   const a = state.articles.find(x => x.id === id); if (!a) return false;
   applyFieldsLocal(a, fields); // mise à jour locale immédiate (optimiste)
   try {
@@ -939,7 +945,7 @@ function printFiche(a) {
     (role !== 'visiteur' ? row('Soudure', a.soudure) + row('Dressage', a.dressage) + row('Assembleurs', a.assembleurs) + row('Soudeurs', a.soudeurs) + row('Remarques', a.remarques) : '') +
     '</table>' +
     (a.alertes && a.alertes.length ? '<h3>Alertes</h3><ul>' + a.alertes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-    '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · ID interne : ' + esc(a.id || '—') + '</p></div>';
+    '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · N°OF : ' + esc(a.of || '—') + '</p></div>';
   const pa = $('#printArea'); pa.classList.remove('hidden');
   setTimeout(() => { window.print(); setTimeout(() => pa.classList.add('hidden'), 600); }, 250);
 }
@@ -976,7 +982,7 @@ function openFiche(id) {
 
   openModal(
     '<div class="fiche-head"><div><h2>📦 ' + esc(a.article || 'Article') + '</h2>' +
-    '<p class="fiche-sub">BCI ' + esc(a.bci || '—') + ' · N°OF ' + esc(a.of || '—') + ' · ' + esc(a.couleur || '—') + ' · ID interne ' + esc(a.id || '—') + '</p></div>' +
+    '<p class="fiche-sub">BCI ' + esc(a.bci || '—') + ' · N°OF ' + esc(a.of || '—') + ' · ' + esc(a.couleur || '—') + ' · Réf. N°OF ' + esc(a.id || a.of || '—') + '</p></div>' +
     '<button class="btn" data-close>✕</button></div>' +
     '<p style="margin:10px 0 0">' + statutBadge(a) + (jRestants != null ? ' <span class="badge st-Planifié">⏳ ' + jRestants + ' j restants</span>' : '') + '</p>' +
     alerts.map(z => '<div class="falert ' + z.cls + '">' + esc(z.txt) + '</div>').join('') +
@@ -996,7 +1002,7 @@ function openFiche(id) {
       // Colonne infos
       '<div>' +
         '<div class="fsec"><h4>Identification</h4><div class="fgrid">' +
-          fld('BCI-Destination', a.bci) + fld('N°OF', a.of) + fld('ID interne', a.id) +
+          fld('BCI-Destination', a.bci) + fld('N°OF', a.of) + fld('Réf. N°OF', a.id) +
           fld('Article', a.article) + fld('Couleur / traitement', a.couleur) + fld('Présence de tôle', a.tole) +
         '</div></div>' +
         '<div class="fsec"><h4>Quantités &amp; expédition</h4><div class="fgrid">' +
@@ -1027,7 +1033,7 @@ function openFiche(id) {
       '<div class="fsec"><h4>Historique</h4>' + histHTML + '</div>') +
     (role === 'admin' ?
       '<hr style="border-color:var(--line)"><div class="fsec"><h4>Déplacer / planifier (administrateur)</h4>' +
-      (a.id ? '' : '<div class="falert warn">⚠ ID manquant : générez d’abord les ID (Paramètres) avant de déplacer cet article.</div>') +
+      (a.id ? '' : '<div class="falert warn">⚠ Sans N°OF : cet article ne peut pas être déplacé.</div>') +
       '<div class="rowflex">' +
       '<div><label class="f">Atelier</label><select id="ficheAtelier"><option value="">— Non planifié —</option>' + state.ateliers.map(x => '<option ' + (a.atelier === x ? 'selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
       '<div><label class="f">Semaine début</label><input type="week" id="ficheSemDebut" value="' + esc(storedWeekToInput(a.semDebut)) + '"></div>' +
@@ -1151,7 +1157,7 @@ function renderAnomalies() {
     ['Erreurs de formule', count(a => (a.alertes || []).some(x => x.indexOf('Erreur') === 0))],
     ['Dates incohérentes', count(a => (a.alertes || []).some(x => x.includes('antérieure')))],
     ['N°OF vide/dupliqué', count(a => (a.alertes || []).some(x => x.includes('N°OF')))],
-    ['ID manquant', count(a => (a.alertes || []).includes('ID manquant (lancer la génération)'))]
+    ['Articles avec N°OF dupliqué', count(a => (a.alertes || []).some(x => x.includes('N°OF dupliqué')))]
   ];
   $('#anomaliesSummary').innerHTML = chips.map(c => '<span class="badge" style="background:var(--bg);color:var(--ink);border:1px solid var(--line);margin:2px">' + esc(c[0]) + ' : <b>' + c[1] + '</b></span>').join('');
   const list = anomaliesList();
@@ -1311,16 +1317,15 @@ function init() {
       buildFilterOptions(); renderAll();
     } catch (e) { toast(e.message, 'err'); }
   };
-  $('#genIdsBtn').onclick = () => {
-    openConfirm('Générer les ID manquants', '<p>Cette action crée un ID <b>MMI-######</b> pour chaque ligne sans ID.</p><p><b>⚠ DONNE est alimentée par IMPORTRANGE</b> (constaté le 28/12/2026) : si la source est triée ou des lignes sont insérées au milieu, les ID existants peuvent ne plus correspondre aux articles. Confirmez uniquement si les ajouts se font <b>en fin de source</b> (idéalement après test sur une copie).</p>', 'Oui, générer les ID manquants', async () => {
-      try {
-        const r = await apiCall('generateIds', { confirmImportRisk: true });
-        if (!r.ok) throw new Error(r.error);
-        $('#genIdsMsg').textContent = 'ID créés : ' + (r.generated || 0);
-        toast('ID générés : ' + (r.generated || 0), 'ok');
-        await loadData();
-      } catch (e) { $('#genIdsMsg').textContent = e.message; toast(e.message, 'err', 6000); }
-    });
+  $('#genIdsBtn').onclick = async () => {
+    try {
+      const r = await apiCall('audit', {});
+      if (!r.ok) throw new Error(r.error || 'Audit impossible');
+      const rep = r.rapport || {};
+      const msg = 'Lignes comptées (avec N°OF) : ' + (rep.lignes ?? '—') + ' · Sans N°OF (exclues) : ' + (rep.sansOF ?? '—') + ' · Groupes N°OF dupliqués : ' + (rep.ofDupliquesGroupes ?? '—');
+      $('#genIdsMsg').textContent = msg;
+      toast('Audit N°OF — ' + msg, 'ok', 7000);
+    } catch (e) { $('#genIdsMsg').textContent = e.message; toast(e.message, 'err', 6000); }
   };
   // Modale + lightbox
   $('#modalBack').addEventListener('click', e => { if (e.target.id === 'modalBack') closeModal(); });
