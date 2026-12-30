@@ -647,8 +647,8 @@ function renderDashboard() {
 const LASER_ATELIER = 'Cintrage et soudure laser';
 const LASER_STATUT_LIST = ['Pas commencé','En cours','En attente','Bloqué','Terminé','Sans objet'];
 function isLaserAtelier(v) { return normText(v) === normText(LASER_ATELIER); }
-function isAtelierC(v) { const t = normText(v || '').split(/\s+/).filter(Boolean); return t.length > 0 && t[t.length - 1] === 'c'; }
-function canLaserOp() { if (!state.profile) return false; if (state.profile.role === 'admin') return true; return state.profile.role === 'atelier' && isAtelierC(state.profile.atelier); } // v7.11 : opération laser = admin + chef Atelier C
+function isAtelierC(v) { const t = normText(v || '').replace(/^atelier/, '').trim(); if (!t) return false; return t.split(/[\s-]+/).filter(Boolean).includes('c'); } // v7.11.1 : « Atelier C », « AtelierC », « C »…
+function canLaserOp() { if (!state.profile) return false; if (state.profile.role === 'admin') return true; return state.profile.role === 'atelier' && (isAtelierC(state.profile.atelier) || isLaserAtelier(state.profile.atelier)); } // v7.11.1 : = admin + Atelier C (responsable) + profil laser dédié
 function laserBadgeHTML(a) {
   return (a && a.laser === 'Oui') ? '<span class="badge laser">Laser · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '';
 }
@@ -941,7 +941,8 @@ function renderAtelier() {
   if (role === 'visiteur') return;
   if (!state.atelierCourant) state.atelierCourant = role === 'atelier' ? state.profile.atelier : state.ateliers[0];
   if (role === 'atelier') {
-    if (!(canLaserOp() && state.atelierCourant === '__LASER_OP__')) state.atelierCourant = state.profile.atelier; // v7.11 : le chef C garde l'accès à la vue opération
+    if (isLaserAtelier(state.profile.atelier)) state.atelierCourant = '__LASER_OP__'; // v7.11.1 : profil dédié « Cintrage et soudure laser » = vue opération directe
+    else if (!(canLaserOp() && state.atelierCourant === '__LASER_OP__')) state.atelierCourant = state.profile.atelier; // v7.11 : le chef C garde l'accès à la vue opération
     const _z = $('#atelierSwitchZone');
     if (_z) {
       if (canLaserOp()) {
@@ -958,8 +959,8 @@ function renderAtelier() {
     const zone = $('#atelierSwitchZone'); if (zone) zone.innerHTML = switcher;
     const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.atelierTab = 'todo'; state.atelierOpenId = null; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; renderAtelier(); };
   }
-  let mine = state.atelierCourant === '__LASER_OP__'
-    ? state.articles.filter(a => a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)) // v7.11 : tous les articles avec laser OU cintrage
+  let mine = (state.atelierCourant === '__LASER_OP__' || isLaserAtelier(state.atelierCourant)) // v7.11.1
+    ? state.articles.filter(a => a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)) // tous les articles avec laser OU cintrage
     : state.articles.filter(a => a.atelier === state.atelierCourant);
   const counts = { todo: 0, encours: 0, bloques: 0, termines: 0 };
   mine.forEach(a => counts[atelierTabOf(a)]++);
@@ -999,6 +1000,7 @@ function renderAtelier() {
       : '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
   } else {
     const _openA = state.atelierOpenId ? list.find(x => String(x.id) === String(state.atelierOpenId)) : null; // v7.11 : détail ouvert depuis une tuile
+    cont.className = _openA ? 'cards grid-mode' : 'atile-wrap'; // v7.11.1 : les tuiles occupent toute la largeur (sinon enfermées dans la colonne 330px de .cards = liste très longue)
     if (_openA) {
       cont.innerHTML = '<div class="atile-detail"><button type="button" class="btn" id="atelierBackTiles">← Retour aux icônes</button>' + atelierCardHTML(_openA) + '</div>';
       const _bb = $('#atelierBackTiles'); if (_bb) _bb.onclick = () => { state.atelierOpenId = null; renderAtelier(); };
@@ -1018,7 +1020,7 @@ const OPS = [
 ];
 function laserCardBlockHTML(a) {
   const admin = state.profile && state.profile.role === 'admin';
-  const canOps = admin || (state.profile && state.profile.role === 'atelier' && state.atelierCourant === '__LASER_OP__' && canLaserOp()); // v7.11 : édition = admin, ou chef Atelier C dans la vue opération
+  const canOps = admin || (state.profile && state.profile.role === 'atelier' && (state.atelierCourant === '__LASER_OP__' || isLaserAtelier(state.atelierCourant)) && canLaserOp()); // v7.11.1 : édition = admin, Atelier C ou profil laser dédié
   if (state.profile && state.profile.role === 'atelier' && !canOps) return ''; // v7.4/v7.11 : masqués pour les autres chefs
   return OPS.map((o, i) => {
     const [on, d, f, st] = o.k.map(k => a[k] || ''), oui = on === 'Oui';

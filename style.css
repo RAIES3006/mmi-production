@@ -706,3 +706,9 @@ table.plan{table-layout:fixed;min-width:0}
 .atile.late{border-color:#dc2626}
 .atile-detail{max-width:620px}
 .atile-detail .btn{margin-bottom:10px}
+
+/* v7.11.1 : la grille de tuiles prend toute la largeur (1 colonne .cards de 330px avant) + tuiles plus compactes */
+.atile-wrap{display:block}
+.cards.grid-mode>.atile-detail{grid-column:1/-1}
+.tiles-grid{grid-template-columns:repeat(auto-fill,minmax(112px,1fr))}
+.atile img,.atile-ph{height:76px}
