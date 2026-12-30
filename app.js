@@ -1289,6 +1289,25 @@ function printFiche(a) {
     '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · N°OF : ' + esc(a.of || '—') + '</p></div>';
   doPrint(null, 'fiche');
 }
+function serverFilePath(a) {
+  // v7.8 : dossier de l'article sur le serveur de l'entreprise (disque Z:), construit depuis le BCI.
+  // Modèle défini dans config.js (SERVER_FILE_TEMPLATE) — jetons : {BCI} {YEAR} {DOSSIER} {ARTICLE_CODE} {OF} {ARTICLE}.
+  const tpl = (typeof CFG !== 'undefined' && CFG && CFG.SERVER_FILE_TEMPLATE) ? String(CFG.SERVER_FILE_TEMPLATE).trim() : '';
+  if (!tpl) return '';
+  const bci = String(a.bci || '').trim();
+  const parts = bci.split('-');
+  const yy = parts[0] || '', dossier = parts[1] || '';
+  const year = /^\d{2}$/.test(yy) ? ('20' + yy) : yy;
+  const artCode = String(a.article || '').trim().split(/\s+/)[0] || '';
+  return tpl.replace(/\{BCI\}/gi, bci).replace(/\{YEAR\}/gi, year).replace(/\{DOSSIER\}/gi, dossier)
+    .replace(/\{ARTICLE_CODE\}/gi, artCode).replace(/\{OF\}/gi, String(a.of || ''))
+    .replace(/\{ARTICLE\}/gi, String(a.article || '').trim());
+}
+function serverFileUrl(a) {
+  const p = serverFilePath(a);
+  if (!p) return '';
+  return 'file:///' + encodeURI(p.replace(/\\/g, '/'));
+}
 function openFiche(id) {
   const a = state.articles.find(x => x.id === id); if (!a) return;
   const role = state.profile.role;
@@ -1328,7 +1347,7 @@ function openFiche(id) {
     alerts.map(z => '<div class="falert ' + z.cls + '">' + esc(z.txt) + '</div>').join('') +
     '<div class="fiche-actions">' +
       '<button class="btn" id="fichePrint">' + ico('printer') + '<span>Imprimer la fiche</span></button>' +
-      (a.photoUrl ? '<a class="btn" href="' + esc(a.photoUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">Ouvrir la photo dans Drive ↗</a>' : '') +
+      (String(a.bci || '').trim() && serverFilePath(a) ? '<button type="button" class="btn" id="ficheServerBtn" title="' + esc(serverFilePath(a)) + '">Ouvrir le dossier de l’article (serveur) ↗</button><button type="button" class="btn" id="ficheServerCopy" title="Copier le chemin du dossier sur le serveur">Copier le chemin</button>' : '') +
       (role === 'atelier' ? '<button class="btn primary" id="ficheGoAtelier">Ouvrir dans « Mon atelier »</button>' : '') +
     '</div>' +
     '<div class="fiche-grid">' +
@@ -1384,6 +1403,21 @@ function openFiche(id) {
   );
   const fp = $('#modalBox .fiche-photo'); if (fp) fp.onclick = () => openLightbox(a);
   const pr2 = $('#fichePrint'); if (pr2) pr2.onclick = () => printFiche(a);
+  const _sb = $('#ficheServerBtn');
+  if (_sb) _sb.onclick = () => {
+    const u = serverFileUrl(a);
+    if (u) { window.open(u, '_blank'); toast('Ouverture du dossier serveur… (si le navigateur bloque file://, utilisez « Copier le chemin »)', '', 6500); }
+  };
+  const _sc = $('#ficheServerCopy');
+  if (_sc) _sc.onclick = async () => {
+    const p = serverFilePath(a);
+    try { await navigator.clipboard.writeText(p); toast('Chemin copié ✓ — collez-le dans la barre d\u2019adresse de l\u2019Explorateur', 'ok', 5000); }
+    catch (e) {
+      const ta = document.createElement('textarea'); ta.value = p; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); toast('Chemin copié ✓', 'ok', 4000); } catch (e2) { toast(p, '', 9000); }
+      ta.remove();
+    }
+  };
   const syncFicheLaser = () => {
     if (!$('#ficheLaserBox')) return;
     const wk = $('#ficheLaserWeeks');

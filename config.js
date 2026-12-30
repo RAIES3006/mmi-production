@@ -16,5 +16,9 @@ window.MMI_CONFIG = {
   COMPANY: "Moderne Métal International",
   SUBTITLE: "Tôlerie Industrielle — Planification & suivi de production",
   SHEET_NAME: "DONNE",
+  // Dossier de l'article sur le serveur (disque Z:) — bouton « Ouvrir le dossier » de la fiche.
+  // Jetons remplacés automatiquement : {BCI} {YEAR} (27→2027) {DOSSIER} (2e segment du BCI) {ARTICLE_CODE} {OF} {ARTICLE}
+  // Si le dossier du milieu n'est pas toujours « XX-ECOPAL », adaptez librement cette ligne.
+  SERVER_FILE_TEMPLATE: "Z:\\1-Dossier de Lancement MMI\\{YEAR}\\{DOSSIER}-ECOPAL\\{BCI}",
   REFRESH_SECONDS: 300
 };
