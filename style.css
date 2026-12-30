@@ -640,3 +640,40 @@ td.bci-cell{font-weight:700}
   #printArea .plan-block{font-size:10px;padding:4px 5px}
   #printArea td.bci-cell,#printArea td.of-cell,#printArea .nowrap-cell{white-space:nowrap}
 }
+
+
+/* ========================================================================
+   v7.7 — Plus de gouttières latérales, boutons du haut lisibles, Planning type Gantt
+   ======================================================================== */
+.content main{max-width:none}
+@media (min-width:981px){
+  .sidebar{width:236px;flex:0 0 236px}
+  .content main{padding:12px 14px}
+}
+.topbar2{padding:8px 14px}
+.top-actions .iconbtn2{width:auto;min-width:40px;height:40px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap;font-size:.85rem;font-weight:700}
+.top-actions .iconbtn2 .ico{width:18px;height:18px;flex:0 0 18px;margin:0}
+@media (max-width:760px){
+  .top-actions .iconbtn2{padding:0 9px}
+  .top-actions .iconbtn2>span:not(.alerts-badge){display:none}
+}
+table.plan{table-layout:fixed;min-width:0}
+.plan th,.plan td{min-width:0;padding:6px 3px}
+.plan-weeks th{text-align:center}
+.plan-weeks td{vertical-align:top}
+.plan .plan-at-name{position:sticky;left:0;z-index:3;text-align:left}
+.plan thead th:first-child{position:sticky;left:0;z-index:4}
+.plan-wk-rel{font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.plan-block.plan-seg{margin:0 0 4px;border-radius:0;padding:5px 2px;font-size:.78rem;text-align:center}
+.plan-block.plan-seg.seg-start{border-top-left-radius:6px;border-bottom-left-radius:6px;margin-left:3px}
+.plan-block.plan-seg.seg-end{border-top-right-radius:6px;border-bottom-right-radius:6px;margin-right:3px}
+.plan-seg.seg-start.seg-end{margin-left:3px;margin-right:3px}
+.plan-empty{color:var(--muted);font-size:.7rem}
+.plan-charge{text-align:center;font-size:.62rem;line-height:1.25}
+@media (max-width:760px){ table.plan{min-width:620px} }
+@media print{
+  #printArea .plan{min-width:0;width:100%;table-layout:fixed}
+  #printArea .plan th,#printArea .plan td{min-width:0;padding:3px 1px}
+  #printArea .plan-block{font-size:9px;padding:3px 1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printArea .plan-charge{font-size:8px}
+}

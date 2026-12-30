@@ -727,43 +727,87 @@ function weekOfLaser(a) {
   if (s) return s[1] + '-S' + s[2].padStart(2, '0');
   return weekOfArticle(a);
 }
+function weekKeysBetween(dv, fv) {
+  const canon = v => { const m = String(v || '').match(/(\d{4})-S(\d{1,2})/i); return m ? m[1] + '-S' + m[2].padStart(2, '0') : ''; };
+  const sC = canon(dv), eC = canon(fv);
+  if (sC && eC) {
+    const d0 = weekKeyToDate(sC), d1 = weekKeyToDate(eC);
+    if (d0 && d1 && d1 >= d0) {
+      const out = [];
+      for (let d = new Date(d0), guard = 0; d <= d1 && guard < 80; guard++) { out.push(isoWeekKey(d)); d.setDate(d.getDate() + 7); }
+      if (out.length) return out;
+    }
+    return [sC];
+  }
+  return sC ? [sC] : (eC ? [eC] : []);
+}
+function laserOpWeeks(a) { const ks = weekKeysBetween(a.laserDebut, a.laserFin); if (ks.length) return ks; const w = opWeek(a, a.laserDebut); return w ? [w] : []; }
+function cintrageOpWeeks(a) { const ks = weekKeysBetween(a.cintrageDebut, a.cintrageFin); if (ks.length) return ks; const w = opWeek(a, a.cintrageDebut); return w ? [w] : []; }
+
 function renderPlanningGrid() {
   const cur = isoWeekKey(new Date());
-  const weeksSet = new Set([cur]);
+  // v7.7 : grille type Gantt — TOUTES les semaines consécutives (aucun trou),
+  // barre d'un article de sa semaine de début à sa semaine de fin (segments OF reliés).
+  const coversAtelier = (a, w) => articleWeeks(a).includes(w);
+  const coversCintrage = (a, w) => a.cintrage === 'Oui' && cintrageOpWeeks(a).includes(w);
+  const coversLaser = (a, w) => (a.laser === 'Oui' && laserOpWeeks(a).includes(w)) || (isLaserAtelier(a.atelier) && articleWeeks(a).includes(w));
+  const allWeeks = new Set([cur]);
   state.articles.forEach(a => {
-    const w = weekOfArticle(a); if (w && a.atelier) weeksSet.add(w);
-    if (a.laser === 'Oui') { const lw = weekOfLaser(a); if (lw) weeksSet.add(lw); }
+    if (a.atelier) articleWeeks(a).forEach(w => allWeeks.add(w));
+    if (a.cintrage === 'Oui') cintrageOpWeeks(a).forEach(w => allWeeks.add(w));
+    if (a.laser === 'Oui' || isLaserAtelier(a.atelier)) laserOpWeeks(a).forEach(w => allWeeks.add(w));
   });
-  let weeks = Array.from(weeksSet).sort().filter(w => { const o = weekOffsetFrom(w, cur); return o === null || o >= -2; });
+  const sortedAll = Array.from(allWeeks).sort();
+  let startKey = sortedAll[0] || cur;
+  const curDate = weekKeyToDate(cur);
+  if (curDate) {
+    const minDate = new Date(curDate); minDate.setDate(minDate.getDate() - 14);
+    const minKey = isoWeekKey(minDate);
+    if (minKey < startKey) startKey = minKey;
+  }
+  let endKey = sortedAll[sortedAll.length - 1] || cur;
+  if (endKey < cur) endKey = cur;
+  const weeks = [];
+  const sd = weekKeyToDate(startKey), ed = weekKeyToDate(endKey);
+  if (sd && ed) {
+    for (let d = new Date(sd), guard = 0; d <= ed && guard < 24; guard++) { weeks.push(isoWeekKey(d)); d.setDate(d.getDate() + 7); }
+  }
+  if (!weeks.length) weeks.push(cur);
   if (!weeks.includes(cur)) weeks.unshift(cur);
-  weeks = weeks.slice(0, 14);
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412', '#0369a1'];
   const rowsAt = state.ateliers.filter(at => !isLaserAtelier(at));
-  const blockHTML = (a, color) => '<button type="button" class="plan-block" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + a.of + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc(a.of ? ('OF ' + qrDigits(a.of)) : (a.article || '—')) // v7.6 : seul le N°OF dans le bloc (titre = détail complet) + '</button>';
-  const cellHTML = (list, color) => {
-    if (!list.length) return '<span class="muted">—</span>';
+  const blockHTML = (a, color, segCls) => '<button type="button" class="plan-block plan-seg ' + segCls + '" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + qrDigits(a.of) + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc(a.of ? ('OF ' + qrDigits(a.of)) : (a.article || '—')) + '</button>';
+  const cellHTML = (list, color, wi, coversFn) => {
+    if (!list.length) return '<span class="plan-empty">—</span>';
     const qty = list.reduce((s2, a) => s2 + (parseFloat(a.qte) || 0), 0);
     const late = list.filter(isLate).length;
-    return list.map(a => blockHTML(a, color)).join('') + '<div class="plan-charge">' + list.length + ' art. · ' + qty + ' qté' + (late ? ' · <span class="wk-late">' + late + '</span>' : '') + '</div>';
+    const prevW = wi > 0 ? weeks[wi - 1] : null;
+    const nextW = wi < weeks.length - 1 ? weeks[wi + 1] : null;
+    return list.map(a => {
+      const seg = [];
+      if (!prevW || !coversFn(a, prevW)) seg.push('seg-start');
+      if (!nextW || !coversFn(a, nextW)) seg.push('seg-end');
+      return blockHTML(a, color, seg.join(' '));
+    }).join('') + '<div class="plan-charge">' + list.length + ' art. · ' + qty + ' qté' + (late ? ' · <span class="wk-late">' + late + '</span>' : '') + '</div>';
   };
   let html = '<table class="plan plan-weeks"><thead><tr><th class="plan-at-head">Atelier</th>' + weeks.map(w => {
     const off = weekOffsetFrom(w, cur);
-    const rel = off === 0 ? 'Semaine +0 · actuelle' : off > 0 ? 'Semaine +' + off : 'Semaine ' + off;
-    return '<th' + (off === 0 ? ' class="plan-cur-week"' : '') + '>' + esc(rel) + '<br><small>' + esc(w) + '</small></th>';
+    const rel = off === 0 ? 'Semaine actuelle' : ('Semaine ' + (off > 0 ? '+' + off : off));
+    return '<th' + (off === 0 ? ' class="plan-cur-week"' : '') + '><span class="plan-wk-rel">' + esc(rel) + '</span><br><small>' + esc(w) + '</small></th>';
   }).join('') + '</tr></thead><tbody>';
   rowsAt.forEach((at, i) => {
     html += '<tr><th class="plan-at-name">' + esc(at) + '</th>';
-    weeks.forEach(w => {
-      const cell = state.articles.filter(a => a.atelier === at && weekOfArticle(a) === w);
-      html += '<td data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + cellHTML(cell, palette[i % palette.length]) + '</td>';
+    weeks.forEach((w, wi) => {
+      const cell = state.articles.filter(a => a.atelier === at && coversAtelier(a, w));
+      html += '<td data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + cellHTML(cell, palette[i % palette.length], wi, coversAtelier) + '</td>';
     });
     html += '</tr>';
   });
-  html += '<tr data-row="Cintrage"><th class="plan-at-name">Cintrage</th>' + weeks.map(w => '<td>' + cellHTML(state.articles.filter(a => a.cintrage === 'Oui' && opWeek(a, a.cintrageDebut) === w), '#475569') + '</td>').join('') + '</tr>';
+  html += '<tr data-row="Cintrage"><th class="plan-at-name">Cintrage</th>' + weeks.map((w, wi) => '<td data-week="' + esc(w) + '" data-atelier="__CINTRAGE__">' + cellHTML(state.articles.filter(a => coversCintrage(a, w)), '#475569', wi, coversCintrage) + '</td>').join('') + '</tr>';
   html += '<tr class="plan-laser-row"><th class="plan-at-name plan-laser-head">Soudure laser</th>';
-  weeks.forEach(w => {
-    const cell = state.articles.filter(a => (a.laser === 'Oui' && weekOfLaser(a) === w) || (isLaserAtelier(a.atelier) && weekOfArticle(a) === w));
-    html += '<td data-week="' + esc(w) + '" data-atelier="__LASER__">' + cellHTML(cell, '#334155') + '</td>';
+  weeks.forEach((w, wi) => {
+    const cell = state.articles.filter(a => coversLaser(a, w));
+    html += '<td data-week="' + esc(w) + '" data-atelier="__LASER__">' + cellHTML(cell, '#334155', wi, coversLaser) + '</td>';
   });
   html += '</tr></tbody></table>';
   $('#planningGrid').innerHTML = html;
@@ -774,13 +818,17 @@ function renderPlanningGrid() {
   });
   if (state.planCell) renderPlanCell();
 }
+
 function renderPlanCell() {
   const { week, atelier } = state.planCell;
   const isLaserRow = atelier === '__LASER__';
+  const isCintrageRow = atelier === '__CINTRAGE__'; // v7.7
   const list = isLaserRow
-    ? state.articles.filter(a => (a.laser === 'Oui' && weekOfLaser(a) === week) || (isLaserAtelier(a.atelier) && weekOfArticle(a) === week))
-    : state.articles.filter(a => a.atelier === atelier && weekOfArticle(a) === week);
-  $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(isLaserRow ? 'Opération Cintrage et soudure laser' : atelier) + ' (' + list.length + ')</h4>' +
+    ? state.articles.filter(a => (a.laser === 'Oui' && laserOpWeeks(a).includes(week)) || (isLaserAtelier(a.atelier) && articleWeeks(a).includes(week)))
+    : isCintrageRow
+      ? state.articles.filter(a => a.cintrage === 'Oui' && cintrageOpWeeks(a).includes(week))
+      : state.articles.filter(a => a.atelier === atelier && articleWeeks(a).includes(week));
+  $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(isLaserRow ? 'Opération Cintrage et soudure laser' : isCintrageRow ? 'Cintrage' : atelier) + ' (' + list.length + ')</h4>' +
     (list.length ? '<div class="tblwrap" style="max-height:300px"><table class="tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Date exigée</th><th>Statut</th><th></th></tr></thead><tbody>' +
       list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + laserBadgeHTML(a) + (isLaserRow && a.atelier ? ' <span class="small muted">(' + esc(a.atelier) + ')</span>' : '') + '</td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td class="nowrap-cell">' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
       '</tbody></table></div>' : '<p class="muted small">Cellule vide.</p>');
