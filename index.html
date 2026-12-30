@@ -56,6 +56,7 @@
         <button data-view="planif" data-role="admin,atelier"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg></span><span class="nav-label">Planification</span><span class="nav-count hidden" data-count-for="planif"></span></button>
         <span id="sideAteliers" style="display:contents"></span>
         <button data-view="atelier" data-atelier="__LASER_OP__" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zap"/></svg></span><span class="nav-label">Cintrage et soudure laser</span><span class="nav-count hidden" data-count-for="laser"></span></button>
+        <button data-view="tracking" data-role="admin,atelier"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-activity"/></svg></span><span class="nav-label">Suivi industriel</span><span class="nav-count hidden" data-count-for="tracking"></span></button>
         <button data-view="recherche"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-search"/></svg></span><span class="nav-label">Recherche</span></button>
         <button data-view="analyses" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-trending"/></svg></span><span class="nav-label">Analyses</span><span class="nav-count hidden" data-count-for="analyses"></span></button>
         <button data-view="anomalies" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-alert"/></svg></span><span class="nav-label">Anomalies &amp; photos</span><span class="nav-count hidden" data-count-for="anomalies"></span></button>
@@ -110,6 +111,25 @@
           <div class="panel"><h3>Tous les articles en retard — date exigée dépassée, pas encore exportés</h3>
             <div class="tblwrap"><table class="tbl" id="tblRetards"><thead><tr><th>Photo</th><th>N°OF</th><th>Article</th><th>BCI</th><th>Atelier</th><th>Date exigée</th><th>Retard</th><th>Statut</th></tr></thead><tbody></tbody></table></div>
           </div>
+        </section>
+
+        <!-- ===== V8.0 — Smart Industrial Tracking ===== -->
+        <section class="view" id="view-tracking">
+          <div class="tracking-head">
+            <div><p class="tracking-eyebrow">MMI · SHOPFLOOR CONTROL</p><h2>Suivi industriel</h2><p class="small muted">Avancement de fabrication, quantités et alertes opérationnelles — données synchronisées depuis la source existante.</p></div>
+            <div class="tracking-sync" id="trackingSync">Dernière actualisation : —</div>
+          </div>
+          <div class="tracking-kpis" id="trackingKpis"></div>
+          <div class="tracking-toolbar">
+            <input type="search" id="trackingSearch" placeholder="Rechercher OF, BCI, article…" aria-label="Rechercher dans le suivi industriel">
+            <select id="trackingFilter" aria-label="Filtrer le suivi">
+              <option value="all">Tous les articles</option><option value="active">En cours</option><option value="blocked">Bloqués</option><option value="late">En retard</option><option value="done">Terminés / sortis</option>
+            </select>
+            <button type="button" class="btn" id="trackingRefresh">Actualiser</button>
+          </div>
+          <div class="tracking-summary" id="trackingSummary"></div>
+          <div class="tracking-board" id="trackingBoard"></div>
+          <p class="tracking-footnote">Les indicateurs sont calculés à partir des champs déjà disponibles dans la plateforme. Une sauvegarde en attente n’est pas considérée comme confirmée par le serveur.</p>
         </section>
 
         <!-- ===== Planification (admin : affectation ; chefs : leur planning en lecture + impression) ===== -->
@@ -241,7 +261,7 @@
       </main>
     </div>
   </div>
-      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.11.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 8.0.0 — Smart Industrial Tracking · Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
 </div>
 
 <!-- Fiche article / modale générique -->
@@ -252,5 +272,6 @@
 
 <script src="config.js"></script>
 <script src="app.js"></script>
+<script src="tracking-v8.js"></script>
 </body>
 </html>
