@@ -41,7 +41,7 @@ const DRESSAGE_LIST = ['Pas commencé','En cours','Bloqué','Terminé','Sans dre
 const state = {
   profile: null, code: '', articles: [], ateliers: DEFAULT_ATELIERS.filter(a => a !== 'Cintrage et soudure laser'),
   workers: JSON.parse(JSON.stringify(DEFAULT_WORKERS)),
-  view: 'dashboard', atelierTab: 'todo', atelierCourant: null,
+  view: 'dashboard', atelierTab: 'todo', atelierCourant: null, atelierOpenId: null, // v7.11 : tuile ouverte (vue icônes)
   pages: { plan: 1, atelier: 1, search: 1, anom: 1 },
   planSelected: new Set(), planCell: null,
   photoCache: new Map(), photoInaccessible: new Set(),
@@ -442,7 +442,7 @@ function visibleViews() {
 }
 function showView(v) {
   if (v === 'anomalies' && state.profile && state.profile.role !== 'admin') v = 'atelier'; // v7.3 : garde intégrée (avant : réécriture globale en fin de fichier)
-  if (v === 'atelier' && state.profile && state.profile.role === 'atelier') state.atelierCourant = state.profile.atelier; // v7.4 : pas de vue laser pour les chefs
+  if (v === 'atelier' && state.profile && state.profile.role === 'atelier' && !(canLaserOp() && state.atelierCourant === '__LASER_OP__')) state.atelierCourant = state.profile.atelier; // v7.4/v7.11 : pas de vue laser pour les chefs, sauf Atelier C
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $$('#mainNav button').forEach(b => { let act = b.dataset.view === v; if (act && v === 'atelier' && b.dataset.atelier) act = b.dataset.atelier === (state.atelierCourant || ''); b.classList.toggle('active', act); if(act) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
@@ -457,8 +457,9 @@ function updateNavCounts() {
   const set = (k, v) => { const el = document.querySelector('[data-count-for="' + k + '"]'); if (!el) return; el.textContent = v; el.classList.toggle('hidden', !v); };
   set('dashboard', retards); set('planif', c('Non planifié')); set('atelier', c('Planifié'));
   set('analyses', retards); set('anomalies', A.filter(a => (a.alertes || []).length).length);
-  set('laser', A.filter(a => a.laser === 'Oui').length);
+  set('laser', A.filter(a => a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)).length); // v7.11
   (state.ateliers || []).forEach(at => { if (!isLaserAtelier(at)) set('atelier:' + at, A.filter(a => a.atelier === at).length); });
+  set('atelier:__LASER_OP__', A.filter(a => a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)).length); // v7.11
   const ab = $('#alertsCount');
   if (ab) { const n = retards + c('Bloqué'); ab.textContent = n; ab.classList.toggle('hidden', !n); }
 }
@@ -483,8 +484,8 @@ function buildSideAteliers() {
   state._sideAtKey = key;
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412'];
   const ats = (state.ateliers || []).filter(at => !isLaserAtelier(at)).filter(at => role !== 'atelier' || (state.profile && state.profile.atelier === at));
-  zone.innerHTML = ats.map((at, i) => '<button data-view="atelier" data-role="admin,atelier" data-atelier="' + esc(at) + '"><span class="nav-ico" style="color:' + palette[i % palette.length] + '">' + ico('factory') + '</span><span class="nav-label">' + esc(at) + '</span><span class="nav-count hidden" data-count-for="atelier:' + esc(at) + '"></span></button>').join('');
-  $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; showView('atelier'); });
+  zone.innerHTML = ats.map((at, i) => '<button data-view="atelier" data-role="admin,atelier" data-atelier="' + esc(at) + '"><span class="nav-ico" style="color:' + palette[i % palette.length] + '">' + ico('factory') + '</span><span class="nav-label">' + esc(at) + '</span><span class="nav-count hidden" data-count-for="atelier:' + esc(at) + '"></span></button>').join('') + (canLaserOp() && role === 'atelier' ? '<button data-view="atelier" data-role="admin,atelier" data-atelier="__LASER_OP__"><span class="nav-ico" style="color:#6d28d9">' + ico('zap') + '</span><span class="nav-label">Cintrage et soudure laser</span><span class="nav-count hidden" data-count-for="atelier:__LASER_OP__"></span></button>' : ''); // v7.11
+  $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.atelierTab = 'todo'; state.atelierOpenId = null; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; showView('atelier'); });
 }
 function svcStats(list) {
   return { total: list.length, done: list.filter(a => ['Terminé', 'Sorti', 'Exporté'].includes(a.statut || computeStatut(a))).length, late: list.filter(isLate).length };
@@ -514,9 +515,9 @@ function renderPortail() {
     const s = svcStats(A.filter(a => a.atelier === at));
     cards.push(svcCard(palette[i % palette.length], at, 'Suivi des travaux de cet atelier.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:' + at, 'factory'));
   });
-  if (role === 'admin') {
-    const s = svcStats(A.filter(a => a.laser === 'Oui' || isLaserAtelier(a.atelier)));
-    cards.push(svcCard('#334155', 'Cintrage et soudure laser', 'Opération transversale : articles marqués « Oui » et leurs semaines laser.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:__LASER_OP__', 'zap'));
+  if (canLaserOp()) { // v7.11 : admin + chef Atelier C
+    const s = svcStats(A.filter(a => a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)));
+    cards.push(svcCard('#334155', 'Cintrage et soudure laser', 'Tous les articles avec cintrage et/ou soudure laser, et leurs semaines.', [[s.total, 'OF'], [s.done, 'Terminés'], [s.late, 'En retard', s.late > 0]], 'atelier:__LASER_OP__', 'zap'));
   }
   cards.push(svcCard('#64748b', 'Recherche', 'Retrouver un article par OF, BCI, article, couleur ou ouvrier.', [[sDir.total, 'OF'], [(state.ateliers || []).length, 'Ateliers'], [sDir.late, 'En retard', sDir.late > 0]], 'recherche', 'search'));
   if (role === 'admin') {
@@ -646,6 +647,8 @@ function renderDashboard() {
 const LASER_ATELIER = 'Cintrage et soudure laser';
 const LASER_STATUT_LIST = ['Pas commencé','En cours','En attente','Bloqué','Terminé','Sans objet'];
 function isLaserAtelier(v) { return normText(v) === normText(LASER_ATELIER); }
+function isAtelierC(v) { const t = normText(v || '').split(/\s+/).filter(Boolean); return t.length > 0 && t[t.length - 1] === 'c'; }
+function canLaserOp() { if (!state.profile) return false; if (state.profile.role === 'admin') return true; return state.profile.role === 'atelier' && isAtelierC(state.profile.atelier); } // v7.11 : opération laser = admin + chef Atelier C
 function laserBadgeHTML(a) {
   return (a && a.laser === 'Oui') ? '<span class="badge laser">Laser · ' + esc(a.laserDebut || '—') + ' → ' + esc(a.laserFin || '—') + '</span>' : '';
 }
@@ -937,17 +940,26 @@ function renderAtelier() {
   const role = state.profile.role;
   if (role === 'visiteur') return;
   if (!state.atelierCourant) state.atelierCourant = role === 'atelier' ? state.profile.atelier : state.ateliers[0];
-  if (role === 'atelier') { state.atelierCourant = state.profile.atelier; const _z = $('#atelierSwitchZone'); if (_z) _z.innerHTML = ''; } // v7.4 : chef = son atelier uniquement, aucun sélecteur laser
+  if (role === 'atelier') {
+    if (!(canLaserOp() && state.atelierCourant === '__LASER_OP__')) state.atelierCourant = state.profile.atelier; // v7.11 : le chef C garde l'accès à la vue opération
+    const _z = $('#atelierSwitchZone');
+    if (_z) {
+      if (canLaserOp()) {
+        _z.innerHTML = '<div class="rowflex" style="margin-bottom:10px"><div><label class="f">Atelier affiché</label><select id="atelierSwitchChef"><option value="' + esc(state.profile.atelier) + '"' + (state.atelierCourant !== '__LASER_OP__' ? ' selected' : '') + '>' + esc(state.profile.atelier) + '</option><option value="__LASER_OP__"' + (state.atelierCourant === '__LASER_OP__' ? ' selected' : '') + '>Cintrage et soudure laser (opération)</option></select></div></div>';
+        const _sc = $('#atelierSwitchChef'); if (_sc) _sc.onchange = () => { state.atelierCourant = _sc.value; state.atelierOpenId = null; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s2 = $('#atelierSearch'); if (_s2) _s2.value = ''; const _w2 = $('#atelierWeek'); if (_w2) _w2.value = ''; renderAtelier(); };
+      } else _z.innerHTML = ''; // v7.4 : autres chefs = leur atelier uniquement
+    }
+  }
   $('#atelierTitle').textContent = (state.atelierCourant === '__LASER_OP__' ? 'Cintrage et soudure laser (opération)' : '' + state.atelierCourant) + (role === 'admin' ? ' (vue administr.)' : '');
   let switcher = '';
   if (role === 'admin') {
     switcher = '<div class="rowflex" style="margin-bottom:10px"><div><label class="f">Atelier affiché</label><select id="atelierSwitch">' +
       state.ateliers.map(a => '<option ' + (a === state.atelierCourant ? 'selected' : '') + '>' + esc(a) + '</option>').join('') + '<option value="__LASER_OP__" ' + (state.atelierCourant === '__LASER_OP__' ? 'selected' : '') + '>Cintrage et soudure laser (opération)</option>' + '</select></div></div>';
     const zone = $('#atelierSwitchZone'); if (zone) zone.innerHTML = switcher;
-    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; renderAtelier(); };
+    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.atelierTab = 'todo'; state.atelierOpenId = null; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; renderAtelier(); };
   }
   let mine = state.atelierCourant === '__LASER_OP__'
-    ? state.articles.filter(a => a.laser === 'Oui' || isLaserAtelier(a.atelier))
+    ? state.articles.filter(a => a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)) // v7.11 : tous les articles avec laser OU cintrage
     : state.articles.filter(a => a.atelier === state.atelierCourant);
   const counts = { todo: 0, encours: 0, bloques: 0, termines: 0 };
   mine.forEach(a => counts[atelierTabOf(a)]++);
@@ -971,7 +983,7 @@ function renderAtelier() {
   const prioRank = p => ({ 'Urgente': 0, 'Haute': 1, 'Normale': 2, 'Basse': 3 }[p] ?? 2);
   const sort = ($('#atelierSort') || {}).value || 'exigee';
   list.sort((x, y) => sort === 'prio' ? prioRank(x.priorite) - prioRank(y.priorite) : sort === 'article' ? normText(x.article).localeCompare(normText(y.article)) : (x.dateExigee || '9999').localeCompare(y.dateExigee || '9999'));
-  const pageSize = state.atelierView === 'list' ? 25 : PAGE_CARDS;
+  const pageSize = state.atelierView === 'list' ? 25 : 24; // v7.11 : 24 tuiles icônes par page
   const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   state.pages.atelier = Math.min(state.pages.atelier, totalPages);
   const page = list.slice((state.pages.atelier - 1) * pageSize, state.pages.atelier * pageSize);
@@ -986,7 +998,15 @@ function renderAtelier() {
       ? '<div class="tblwrap atelier-tblwrap"><table class="tbl atelier-tbl"><thead><tr><th>Photo</th><th>BCI-Destination</th><th>N°OF</th><th>AFFAIRE</th><th>Qté</th><th>Couleur / traitement</th><th>N°Semaine début prod</th><th>N°Semaine fin prod</th><th>Soudure</th><th>Nom des assembleurs</th><th>Nom des soudeurs</th><th>Dressage</th><th>Date d\'entrée réel</th><th>Date de sortie réel</th><th>Fabrication terminée</th><th>Présence de tôle</th><th>Statut</th><th>Qté fabriquée</th><th>Remarques</th><th>Actions</th></tr></thead><tbody>' + page.map(atelierRowHTML).join('') + '</tbody></table></div>'
       : '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
   } else {
-    cont.innerHTML = page.map(atelierCardHTML).join('') || '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
+    const _openA = state.atelierOpenId ? list.find(x => String(x.id) === String(state.atelierOpenId)) : null; // v7.11 : détail ouvert depuis une tuile
+    if (_openA) {
+      cont.innerHTML = '<div class="atile-detail"><button type="button" class="btn" id="atelierBackTiles">← Retour aux icônes</button>' + atelierCardHTML(_openA) + '</div>';
+      const _bb = $('#atelierBackTiles'); if (_bb) _bb.onclick = () => { state.atelierOpenId = null; renderAtelier(); };
+    } else {
+      state.atelierOpenId = null;
+      cont.innerHTML = page.length ? '<div class="tiles-grid">' + page.map(atTileHTML).join('') + '</div>' : '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
+      $$('#atelierCards [data-tile]').forEach(t => t.onclick = () => { state.atelierOpenId = t.dataset.tile; renderAtelier(); });
+    }
   }
   wireAtelierCards();
   wireFicheButtons($('#atelierCards'));
@@ -997,12 +1017,13 @@ const OPS = [
   { t: 'Soudure laser', f: ['Soudure laser', 'Semaine début laser', 'Semaine fin laser', 'Statut laser'], k: ['laser', 'laserDebut', 'laserFin', 'laserStatut'] }
 ];
 function laserCardBlockHTML(a) {
-  if (state.profile && state.profile.role === 'atelier') return ''; // v7.4 : blocs cintrage/laser masqués pour les chefs d'atelier
   const admin = state.profile && state.profile.role === 'admin';
+  const canOps = admin || (state.profile && state.profile.role === 'atelier' && state.atelierCourant === '__LASER_OP__' && canLaserOp()); // v7.11 : édition = admin, ou chef Atelier C dans la vue opération
+  if (state.profile && state.profile.role === 'atelier' && !canOps) return ''; // v7.4/v7.11 : masqués pour les autres chefs
   return OPS.map((o, i) => {
     const [on, d, f, st] = o.k.map(k => a[k] || ''), oui = on === 'Oui';
     const head = '<div class="laser-box"><div class="laser-title">' + o.t + '</div>';
-    if (!admin) return head + '<b>' + (oui ? 'OUI' : 'NON') + '</b>' + (oui ? ' · semaines ' + esc(d || '—') + ' → ' + esc(f || '—') + ' · ' + esc(st || 'Pas commencé') : '') + '</div>';
+    if (!canOps) return head + '<b>' + (oui ? 'OUI' : 'NON') + '</b>' + (oui ? ' · semaines ' + esc(d || '—') + ' → ' + esc(f || '—') + ' · ' + esc(st || 'Pas commencé') : '') + '</div>';
     return head + '<div class="rowflex"><select data-op="' + i + '" data-j="0" aria-label="' + o.t + '"><option value="Non">NON</option><option value="Oui"' + (oui ? ' selected' : '') + '>OUI</option></select>' +
       '<input type="week" data-op="' + i + '" data-j="1" aria-label="Semaine début" value="' + esc(storedWeekToInput(d)) + '"><input type="week" data-op="' + i + '" data-j="2" aria-label="Semaine fin" value="' + esc(storedWeekToInput(f)) + '">' +
       '<select data-op="' + i + '" data-j="3" aria-label="Statut">' + LASER_STATUT_LIST.map(x => '<option' + (st === x ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div></div>';
@@ -1065,6 +1086,13 @@ function atelierRowHTML(a) {
     '</div></td></tr>';
 }
 
+function atTileHTML(a) {
+  const fid = a.photoFileId || extractFileId(a.photoUrl);
+  const ph = (fid || a.photoUrl)
+    ? '<img class="js-photo" data-sz="240" data-fid="' + esc(fid) + '" data-url="' + esc(a.photoUrl || '') + '" data-aid="' + esc(a.id) + '" data-label="' + esc(a.article) + '" alt="Photo ' + esc(a.article) + '">'
+    : '<span class="atile-ph">' + ico('image') + '</span>';
+  return '<button type="button" class="atile' + (isLate(a) ? ' late' : '') + '" data-tile="' + esc(a.id) + '" title="' + esc((a.article || '') + ' — OF ' + (a.of || '') + (a.bci ? ' — BCI ' + a.bci : '')) + '">' + ph + '<span class="atile-of">OF ' + esc(a.of || '—') + '</span><span class="atile-bci">' + esc(a.bci || '') + '</span></button>';
+}
 function atelierCardHTML(a) {
   const q = parseFloat(a.qte), qf = parseFloat(a.qteFabriquee);
   const pct = (!isNaN(q) && q > 0 && !isNaN(qf)) ? Math.min(100, Math.round(qf / q * 100)) : 0;
@@ -1715,12 +1743,12 @@ function init() {
   $('#planPrev').onclick = () => { if (state.pages.plan > 1) { state.pages.plan--; renderPlanif(); } };
   $('#planNext').onclick = () => { state.pages.plan++; renderPlanif(); };
   // Atelier
-  $$('#atelierTabs button').forEach(b => b.onclick = () => { state.atelierTab = b.dataset.tab; state.pages.atelier = 1; renderAtelier(); });
-  $('#atelierSearch').addEventListener('input', () => { state.pages.atelier = 1; renderAtelier(); });
+  $$('#atelierTabs button').forEach(b => b.onclick = () => { state.atelierTab = b.dataset.tab; state.atelierOpenId = null; state.pages.atelier = 1; renderAtelier(); }); // v7.11
+  $('#atelierSearch').addEventListener('input', () => { state.atelierOpenId = null; state.pages.atelier = 1; renderAtelier(); }); // v7.11
   $('#atelierSort').onchange = () => { state.pages.atelier = 1; renderAtelier(); };
-  const _aw = $('#atelierWeek'); if (_aw) _aw.onchange = () => { state.pages.atelier = 1; renderAtelier(); }; // v7.6 : filtre semaines
-  $('#atelierPrev').onclick = () => { if (state.pages.atelier > 1) { state.pages.atelier--; renderAtelier(); } };
-  $('#atelierNext').onclick = () => { state.pages.atelier++; renderAtelier(); };
+  const _aw = $('#atelierWeek'); if (_aw) _aw.onchange = () => { state.atelierOpenId = null; state.pages.atelier = 1; renderAtelier(); }; // v7.6/v7.11 : filtre semaines
+  $('#atelierPrev').onclick = () => { if (state.pages.atelier > 1) { state.pages.atelier--; state.atelierOpenId = null; renderAtelier(); } }; // v7.11
+  $('#atelierNext').onclick = () => { state.pages.atelier++; state.atelierOpenId = null; renderAtelier(); }; // v7.11
   // Anomalies
   $('#anomFilter').onchange = () => { state.pages.anom = 1; renderAnomalies(); };
   $('#testPhotosBtn').onclick = testPhotos;
