@@ -1,7 +1,7 @@
 /* MMI Production — Service Worker (app-shell cache, hors-ligne lecture) */
-const CACHE = "mmi-v10.2.0";
+const CACHE = "mmi-v10.2.2";
 const SHELL = [
-  "./", "./index.html", "./style.css", "./app.js", "./config.js",
+  "./", "./index.html", "./style.css", "./app.js", "./mobile.js", "./config.js",
   "./manifest.webmanifest", "assets/logo.png",
   "assets/icon-192.png", "assets/icon-512.png", "assets/apple-touch-icon.png",
   "assets/favicon-32.png", "assets/favicon-16.png",

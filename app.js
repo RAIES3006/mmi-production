@@ -46,7 +46,7 @@ const state = {
   planSelected: new Set(), planCell: null,
   photoCache: new Map(), photoInaccessible: new Set(),
   settings: null, loadedAt: null, workersDetail: null,
-  atelierView: (() => { try { return localStorage.getItem('mmiAtelierView2') === 'grid' ? 'grid' : 'list'; } catch (e) { return 'list'; } })()
+  atelierView: (() => { try { const v = localStorage.getItem('mmiAtelierView2'); if (v === 'grid' || v === 'list') return v; } catch (e) { } return window.matchMedia('(max-width:980px)').matches ? 'grid' : 'list'; })()
 };
 
 /* ---------------- Dates / semaines ---------------- */
