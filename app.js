@@ -446,7 +446,7 @@ function showView(v) {
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $$('#mainNav button').forEach(b => { let act = b.dataset.view === v; if (act && v === 'atelier' && b.dataset.atelier) act = b.dataset.atelier === (state.atelierCourant || ''); b.classList.toggle('active', act); if(act) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
-  const _lbl = { portail:'Portail des services', dashboard:'Direction — Tableau de bord', planif:'Planification', atelier:'Mon atelier', tracking:'Suivi industriel', recherche:'Recherche', analyses:'Analyses', anomalies:'Anomalies & photos', params:'Paramètres' };
+  const _lbl = { portail:'Portail des services', dashboard:'Direction — Tableau de bord', planif:'Planification', atelier:'Mon atelier', recherche:'Recherche', analyses:'Analyses', anomalies:'Anomalies & photos', params:'Paramètres' };
   const _bc = $('#breadcrumb'); if (_bc) _bc.innerHTML = 'Portail <span style="margin:0 6px">/</span> <b>' + (v === 'atelier' ? ((state.atelierCourant === '__LASER_OP__') ? 'Cintrage et soudure laser (opération)' : (state.atelierCourant || 'Mon atelier')) : (_lbl[v] || v)) + '</b>';
   renderAll(); window.scrollTo({ top: 0 });
 }
@@ -469,11 +469,10 @@ function renderAll() {
   $('#profilBadge').textContent = state.profile.label || state.profile.role;
   const _roleLbl = state.profile.role === 'admin' ? 'Administrateur' : state.profile.role === 'atelier' ? 'Chef d’atelier' : 'Visiteur';
   const _pr = $('#profilRole'); if (_pr) _pr.textContent = _roleLbl;
-  const _av = $('#profilAvatar');
-  if (_av) _av.textContent = (state.profile.label || 'MMI').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'MMI';
+  const _av = $('#profilAvatar'); if (_av) _av.textContent = ([...(state.profile.label || 'MMI').matchAll(/[\p{L}]+/gu)].map(x => x[0][0]).join('').slice(0, 2).toUpperCase()) || 'MMI'; // V10 : initiales (lettres uniquement)
   updateNavCounts();
   ({ portail: renderPortail, dashboard: renderDashboard, planif: renderPlanif, atelier: renderAtelier,
-     recherche: renderSearch, analyses: renderAnalyses, anomalies: renderAnomalies, params: renderParams, tracking: renderTrackingV8 })[state.view]?.();
+     recherche: renderSearch, analyses: renderAnalyses, anomalies: renderAnomalies, params: renderParams })[state.view]?.();
   observePhotos(document);
 }
 function buildSideAteliers() {
@@ -1684,7 +1683,7 @@ async function tryLogin(code) {
 function init() {
   stashQrPendingFromUrl();
   try { if (new URLSearchParams(location.search).has('upd')) history.replaceState({}, document.title, location.pathname + location.hash); } catch (e) { } // v7.8.1 : nettoie le ?upd= du bouton « Forcer la mise à jour » // v7.5 : lien QR (?of=…) conservé jusqu'après la connexion
-  applyTheme(localStorage.getItem('mmi_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  applyTheme(localStorage.getItem('mmi_theme') || 'dark'); // V10 : thème sombre MES par défaut
   $('#themeBtn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   if (DEMO) {
     $('#loginDemoBanner').classList.remove('hidden');
