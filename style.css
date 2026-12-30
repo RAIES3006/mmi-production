@@ -677,3 +677,7 @@ table.plan{table-layout:fixed;min-width:0}
   #printArea .plan-block{font-size:9px;padding:3px 1px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   #printArea .plan-charge{font-size:8px}
 }
+
+
+/* v7.8.1 — bouton anti-cache au pied de page */
+.appfoot .btn{margin-left:8px;vertical-align:middle}

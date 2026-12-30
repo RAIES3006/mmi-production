@@ -1630,7 +1630,8 @@ async function tryLogin(code) {
   } finally { btn.disabled = false; btn.innerHTML = ico('arrow') + '<span>Se connecter</span>'; }
 }
 function init() {
-  stashQrPendingFromUrl(); // v7.5 : lien QR (?of=…) conservé jusqu'après la connexion
+  stashQrPendingFromUrl();
+  try { if (new URLSearchParams(location.search).has('upd')) history.replaceState({}, document.title, location.pathname + location.hash); } catch (e) { } // v7.8.1 : nettoie le ?upd= du bouton « Forcer la mise à jour » // v7.5 : lien QR (?of=…) conservé jusqu'après la connexion
   applyTheme(localStorage.getItem('mmi_theme') || (window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
   $('#themeBtn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   if (DEMO) {
@@ -1644,6 +1645,13 @@ function init() {
     else { $('#codeInput').focus(); toast('Entrez le code visiteur fourni par l’administrateur.', 'err', 5000); }
   };
   $('#logoutBtn').onclick = logout;
+  const _fu = $('#forceUpdateBtn'); // v7.8.1 : sortie de secours anti-cache (ancienne version servie par le SW local)
+  if (_fu) _fu.onclick = async () => {
+    _fu.disabled = true; _fu.textContent = 'Mise à jour…';
+    try { if ('serviceWorker' in navigator) { const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } } catch (e) { }
+    try { const keys = await caches.keys(); await Promise.all(keys.map(k => caches.delete(k))); } catch (e) { }
+    location.href = location.pathname + '?upd=' + Date.now();
+  };
   const _lob = $('#logoutBtnSide'); if (_lob) _lob.onclick = logout;
   const _ab = $('#alertsBtn');
   if (_ab) _ab.onclick = () => showView(state.profile && state.profile.role === 'visiteur' ? 'dashboard' : 'anomalies');
@@ -1750,7 +1758,15 @@ function init() {
   }, refreshSec * 1000);
   // PWA
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
-    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}); // v7.8.1 : contourne le cache HTTP pour détecter chaque nouvelle version
+    let _swReloadGuard = 0;
+    try { _swReloadGuard = parseInt(sessionStorage.getItem('mmi_sw_reloaded') || '0', 10) || 0; } catch (e) { }
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      const now = Date.now();
+      if (now - _swReloadGuard < 15000) return; // v7.8.1 : rechargement automatique UNE fois après l'activation du nouveau SW
+      try { sessionStorage.setItem('mmi_sw_reloaded', String(now)); } catch (e) { }
+      location.reload();
+    });
   }
   let deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', e => {
