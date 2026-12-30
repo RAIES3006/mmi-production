@@ -35,6 +35,7 @@ function trackingV8RenderCard(a) {
     trackingV8Stage('Fabrication', a.fabTerminee === 'Oui' || (validQ && made >= q) ? 'Terminé' : (made > 0 ? 'En cours' : 'À lancer'))
   ].join('');
   return '<article class="tracking-card'+(late?' is-late':'')+(blocked?' is-blocked':'')+'" data-fiche="'+esc(a.id)+'" tabindex="0" role="button" aria-label="Ouvrir la fiche '+esc(a.of || a.article)+'">'+
+    photoImgHTML(a,'tracking-card-photo')+
     '<div class="tracking-card-top"><div><div class="tracking-code">OF '+esc(a.of || '—')+' · BCI '+esc(a.bci || '—')+'</div><h3>'+esc(a.article || 'Article sans désignation')+'</h3></div>'+statutBadge(a)+'</div>'+
     '<div class="tracking-meta"><span>Atelier : <b>'+esc(a.atelier || 'Non affecté')+'</b></span><span>Échéance : <b>'+due+'</b></span>'+(late?'<span class="badge late">En retard</span>':'')+'</div>'+
     '<div class="tracking-qty"><span>Fabriqué : '+esc(qty)+'</span><span>'+pct+'%'+(remain!==null?' · reste '+remain:'')+'</span></div>'+

@@ -726,3 +726,124 @@ table.plan{table-layout:fixed;min-width:0}
 .tracking-stage.done{background:rgba(21,128,61,.08);border-color:rgba(21,128,61,.3)}.tracking-stage.running{background:rgba(3,105,161,.08);border-color:rgba(3,105,161,.3)}.tracking-stage.blocked{background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.3)}.tracking-empty{grid-column:1/-1;text-align:center;padding:34px 14px;background:var(--card);border:1px dashed var(--line);border-radius:12px;color:var(--muted)}.tracking-footnote{font-size:.72rem;color:var(--muted);margin-top:14px}
 @media(max-width:900px){.tracking-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.tracking-board{grid-template-columns:1fr}}
 @media(max-width:560px){.tracking-head{align-items:flex-start;flex-direction:column}.tracking-sync{width:100%}.tracking-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tracking-toolbar{align-items:stretch;flex-direction:column}.tracking-toolbar select{width:100%}.tracking-card{padding:11px}.tracking-stages{gap:3px}.tracking-stage{padding:5px 2px}}
+
+
+/* =====================================================================
+   V9.0 — Refonte UI/UX globale MMI Production
+   Présentation uniquement : aucune règle de données ou d'API modifiée.
+   ===================================================================== */
+:root{
+  --bg:#eef2f6;--card:#ffffff;--field:#f8fafc;--line:#dce4ec;
+  --ink:#172633;--muted:#687989;--red:#c51f3a;--red-d:#a9152d;
+  --navy:#102b3a;--navy2:#173f50;--teal:#16718b;
+  --radius:16px;--shadow:0 8px 26px rgba(16,43,58,.07);
+}
+[data-theme="dark"]{
+  --bg:#0c1720;--card:#14232e;--field:#0f1d27;--line:#263b49;
+  --ink:#e8f0f5;--muted:#9aabb8;--shadow:0 10px 30px rgba(0,0,0,.25);
+}
+body{background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5}
+.layout{background:var(--bg)}
+.sidebar{width:264px;flex-basis:264px;background:linear-gradient(165deg,#102d3b 0%,#0b202c 72%,#091923 100%);box-shadow:8px 0 30px rgba(8,25,35,.08)}
+.side-brand{padding:20px 16px 18px;min-height:82px}
+.side-logo{height:48px;max-width:74px;object-fit:contain}
+.side-brand-txt b{font-size:1rem;letter-spacing:.01em}
+.side-brand-txt span{font-size:.72rem;letter-spacing:.03em}
+.side-nav{padding:10px 10px;gap:4px;overflow-y:auto}
+.side-label{padding:16px 14px 7px;color:#86a8b8;font-size:.66rem;letter-spacing:.16em}
+.side-nav button{min-height:43px;border-left:3px solid transparent;border-radius:10px;padding:10px 12px;font-size:.88rem;transition:background .18s ease,color .18s ease,transform .18s ease}
+.side-nav button:hover{background:rgba(255,255,255,.09);transform:translateX(2px)}
+.side-nav button.active{background:linear-gradient(100deg,#17627a,#1b7891);border-left-color:#8be0ee;box-shadow:0 5px 16px rgba(0,0,0,.16)}
+.side-foot{padding:14px 16px 18px}
+.side-theme,.side-logout{width:100%;display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;border-radius:10px}
+.side-theme{margin-top:10px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.13);color:#dceaf0}
+.content{min-width:0}
+.topbar2{min-height:68px;padding:12px 26px;background:var(--card);border-bottom:1px solid var(--line);box-shadow:0 3px 14px rgba(16,43,58,.04)}
+.global-search{max-width:620px;border-radius:12px;background:var(--bg);min-height:42px}
+.global-search:focus-within{box-shadow:0 0 0 3px rgba(22,113,139,.12)}
+.iconbtn2{width:auto;min-width:42px;height:42px;padding:0 12px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.83rem;font-weight:700}
+main{max-width:none!important;padding:24px 28px 32px!important}
+.crumbsline{font-size:.76rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:0 0 16px}
+.view.active{animation:fade .22s ease}
+.hero{border-radius:20px;padding:26px 28px;background:linear-gradient(118deg,#102d3b 0%,#17485b 58%,#16718b 120%);box-shadow:0 12px 30px rgba(16,43,58,.14)}
+.hero h2{font-size:1.7rem}
+.panel,.stat,.acard{border-radius:16px;border-color:var(--line);box-shadow:var(--shadow)}
+.panel{padding:20px;margin-bottom:18px}
+.panel h3{font-size:1.05rem;font-weight:700;letter-spacing:.01em;margin-bottom:15px}
+.kpi-strip{border-radius:16px;box-shadow:var(--shadow)}
+.kpi-cell{padding:17px 18px}
+.cards{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:18px}
+.acard{transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease}
+.acard:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(16,43,58,.12);border-color:#9ab9c7}
+.acard .ph{height:205px;background:linear-gradient(135deg,#dbe5eb,#aabac5)}
+.acard .body{padding:16px}
+.acard h4{font-size:1.02rem}
+.tblwrap{border-radius:14px;background:var(--card);max-height:68vh}
+table.tbl{font-size:.84rem}
+.tbl th,.tbl td{padding:11px 12px}
+.tbl th{z-index:2;background:var(--bg);font-size:.72rem;text-transform:uppercase;letter-spacing:.045em;color:var(--muted)}
+.tbl tbody tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 42%,var(--card))}
+.tbl tr:hover td{background:color-mix(in srgb,var(--teal) 8%,var(--card))}
+.btn,.chip,.tabs-atelier button,select,input,textarea{border-radius:11px}
+.btn{min-height:39px;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+.btn:hover{transform:translateY(-1px);box-shadow:0 5px 14px rgba(16,43,58,.08)}
+.btn.primary{background:linear-gradient(110deg,#bd1935,#d12a47);border-color:#bd1935}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal)!important;box-shadow:0 0 0 3px rgba(22,113,139,.12)}
+.tabs-atelier button{box-shadow:0 3px 10px rgba(16,43,58,.04)}
+.tabs-atelier button.active{background:linear-gradient(110deg,#b91d38,#d02b48);box-shadow:0 6px 16px rgba(197,31,58,.18)}
+.plan-scroll{border-radius:14px}
+.plan th{background:#173f50}
+.badge{padding:4px 10px;font-size:.7rem;letter-spacing:.01em}
+.modal{border:1px solid var(--line);box-shadow:0 25px 80px rgba(0,0,0,.28)}
+.modal-back{backdrop-filter:blur(5px)}
+.login-wrap{background:radial-gradient(900px 500px at 50% 0%,#24566b,#102d3b 55%,#091923)}
+.login-card{border-top-width:7px;border-radius:22px;padding:32px 28px;box-shadow:0 28px 80px rgba(0,0,0,.35)}
+.login-card img.logo{max-height:105px;object-fit:contain}
+.tracking-head{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;margin-bottom:20px}
+.tracking-head h2{font-size:1.8rem;margin:3px 0 5px}
+.tracking-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;box-shadow:var(--shadow);transition:transform .18s ease,box-shadow .18s ease}
+.tracking-card:hover{transform:translateY(-2px);box-shadow:0 12px 28px rgba(16,43,58,.11)}
+.tracking-card-photo{width:100%;height:176px;object-fit:contain;background:var(--bg);border:1px solid var(--line);border-radius:12px;margin:0 0 13px;cursor:zoom-in}
+.tracking-card .ph-fallback.tracking-card-photo{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.78rem}
+.tracking-card-top{gap:12px}
+.tracking-stages{gap:8px}
+.tracking-stage{border-radius:10px;padding:9px}
+.tracking-toolbar{gap:10px}
+.tracking-toolbar input{flex:1;min-width:220px}
+.tracking-toolbar select{min-width:190px}
+footer.appfoot{padding:22px 28px;background:var(--card);border-top:1px solid var(--line);line-height:1.7}
+@media(max-width:900px){
+ .sidebar{width:220px;flex-basis:220px}
+ main{padding:18px!important}
+ .topbar2{padding:10px 16px}
+}
+@media(max-width:680px){
+ .layout{display:block}
+ .sidebar{position:relative;top:auto;width:100%;height:auto;min-height:0}
+ .side-brand{padding:10px 14px;min-height:62px}
+ .side-logo{height:38px}
+ .side-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:240px;overflow:auto}
+ .side-label{grid-column:1/-1;padding:8px 10px 3px}
+ .side-nav button{font-size:.78rem;min-height:39px;padding:8px}
+ .side-foot{display:flex;align-items:center;gap:8px;padding:8px 12px}
+ .side-user{display:none}
+ .side-theme,.side-logout{margin:0;flex:1}
+ .topbar2{position:sticky;top:0;flex-wrap:wrap;gap:8px;padding:9px 12px}
+ .global-search{order:2;max-width:none;flex-basis:100%}
+ .top-actions{margin-left:auto}
+ .iconbtn2{font-size:0;width:40px;padding:0}
+ main{padding:14px 12px 22px!important}
+ .tracking-head{align-items:flex-start;flex-direction:column}
+ .tracking-toolbar{display:grid;grid-template-columns:1fr}
+ .tracking-toolbar input,.tracking-toolbar select{min-width:0;width:100%}
+ .tracking-card-photo{height:150px}
+ .cards{grid-template-columns:1fr}
+ .grid2{grid-template-columns:1fr}
+ .gauge-wrap{grid-template-columns:1fr}
+ footer.appfoot{padding:16px 12px}
+}
+@media print{
+ .sidebar,.topbar2{display:none!important}
+ main{padding:0!important}
+ .panel,.stat,.acard{box-shadow:none!important}
+}
