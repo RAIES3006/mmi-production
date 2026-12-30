@@ -53,7 +53,7 @@
         <button data-view="portail"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-grid"/></svg></span><span class="nav-label">Portail des services</span></button>
         <div class="side-label">Services</div>
         <button data-view="dashboard"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-chart"/></svg></span><span class="nav-label">Direction</span><span class="nav-count hidden" data-count-for="dashboard"></span></button>
-        <button data-view="planif" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg></span><span class="nav-label">Planification</span><span class="nav-count hidden" data-count-for="planif"></span></button>
+        <button data-view="planif" data-role="admin,atelier"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-calendar"/></svg></span><span class="nav-label">Planification</span><span class="nav-count hidden" data-count-for="planif"></span></button>
         <span id="sideAteliers" style="display:contents"></span>
         <button data-view="atelier" data-atelier="__LASER_OP__" data-role="admin"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-zap"/></svg></span><span class="nav-label">Cintrage et soudure laser</span><span class="nav-count hidden" data-count-for="laser"></span></button>
         <button data-view="recherche"><span class="nav-ico"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-search"/></svg></span><span class="nav-label">Recherche</span></button>
@@ -112,9 +112,9 @@
           </div>
         </section>
 
-        <!-- ===== Planification (admin) ===== -->
+        <!-- ===== Planification (admin : affectation ; chefs : leur planning en lecture + impression) ===== -->
         <section class="view" id="view-planif">
-          <div class="panel">
+          <div class="panel" id="planAssignPanel">
             <h3>1 · Articles non planifiés — sélectionnez, puis affectez</h3>
             <div class="searchbar"><div class="q"><input type="search" id="planSearch" placeholder="Rechercher (article, BCI, N°OF, couleur…)"></div>
               <select id="planToleFilter"><option value="">Tôle : tous</option><option value="Non">Sans tôle</option><option value="En cours">Tôle en cours</option><option value="Oui">Avec tôle</option></select></div>
@@ -241,7 +241,7 @@
       </main>
     </div>
   </div>
-      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.9.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.10.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
 </div>
 
 <!-- Fiche article / modale générique -->

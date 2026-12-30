@@ -78,8 +78,11 @@ function isoWeekKey(d) {
 function weekInputToStored(v) { return v ? String(v).replace(/-W/, '-S') : ''; }
 function storedWeekToInput(v) { return v ? String(v).replace(/-S/, '-W') : ''; }
 function weekOfArticle(a) {
-  const s = (a.semDebut || '').match(/(\d{4})-S(\d{1,2})/i);
-  if (s) return s[1] + '-S' + s[2].padStart(2, '0');
+  // v7.10 : semaine de PRODUCTION (sem. début prévue) — la date exigée (export) n'est qu'un repli.
+  const sd = parseWeekToken(a.semDebut);
+  if (sd) return (sd.year || articleRefYear(a)) + '-S' + String(sd.week).padStart(2, '0');
+  const sf = parseWeekToken(a.semFin);
+  if (sf) return (sf.year || articleRefYear(a)) + '-S' + String(sf.week).padStart(2, '0');
   const d = parseISO(a.dateExigee);
   return d ? isoWeekKey(d) : '';
 }
@@ -682,7 +685,9 @@ function planWarnings(list, fields) {
   return w;
 }
 function renderPlanif() {
-  if (state.profile.role !== 'admin') return;
+  if (!state.profile || state.profile.role === 'visiteur') return;
+  const _isChef = state.profile.role === 'atelier'; // v7.10 : le chef voit SON planning (lecture + impression) ; l'affectation reste admin
+  const _ap = $('#planAssignPanel'); if (_ap) _ap.classList.toggle('hidden', _isChef);
   const sel = $('#planAtelier');
   sel.innerHTML = state.ateliers.map(a => '<option>' + esc(a) + '</option>').join('');
   wirePlanLaser();
@@ -707,6 +712,7 @@ function renderPlanif() {
   $$('.planCheck').forEach(cb => cb.onchange = () => { cb.checked ? state.planSelected.add(cb.dataset.id) : state.planSelected.delete(cb.dataset.id); $('#planSelCount').textContent = state.planSelected.size; });
   const all = $('#planCheckAll');
   if (all) all.onchange = () => { page.forEach(a => all.checked ? state.planSelected.add(a.id) : state.planSelected.delete(a.id)); renderPlanif(); };
+  if (_isChef) { const _gf = $('#gridFilter'); if (_gf) { _gf.innerHTML = '<option>' + esc(state.profile.atelier) + '</option>'; _gf.value = state.profile.atelier; _gf.disabled = true; } } // v7.10 : filtre verrouillé sur son atelier
   renderPlanningGrid();
   observePhotos($('#view-planif'));
 }
@@ -727,9 +733,11 @@ function weekOfLaser(a) {
   if (s) return s[1] + '-S' + s[2].padStart(2, '0');
   return weekOfArticle(a);
 }
-function weekKeysBetween(dv, fv) {
-  const canon = v => { const m = String(v || '').match(/(\d{4})-S(\d{1,2})/i); return m ? m[1] + '-S' + m[2].padStart(2, '0') : ''; };
-  const sC = canon(dv), eC = canon(fv);
+
+function weekKeysBetween(dv, fv, refYear) {
+  const toKey = (v, y) => { const t = parseWeekToken(v); return t ? ((t.year || y || new Date().getFullYear()) + '-S' + String(t.week).padStart(2, '0')) : ''; };
+  let sC = toKey(dv, refYear), eC = toKey(fv, refYear);
+  if (sC && eC && eC < sC) { const p = eC.split('-S'); eC = (+p[0] + 1) + '-S' + p[1]; } // v7.10 : S52 → S02 sans année = année suivante
   if (sC && eC) {
     const d0 = weekKeyToDate(sC), d1 = weekKeyToDate(eC);
     if (d0 && d1 && d1 >= d0) {
@@ -741,8 +749,9 @@ function weekKeysBetween(dv, fv) {
   }
   return sC ? [sC] : (eC ? [eC] : []);
 }
-function laserOpWeeks(a) { const ks = weekKeysBetween(a.laserDebut, a.laserFin); if (ks.length) return ks; const w = opWeek(a, a.laserDebut); return w ? [w] : []; }
-function cintrageOpWeeks(a) { const ks = weekKeysBetween(a.cintrageDebut, a.cintrageFin); if (ks.length) return ks; const w = opWeek(a, a.cintrageDebut); return w ? [w] : []; }
+
+function laserOpWeeks(a) { const ks = weekKeysBetween(a.laserDebut, a.laserFin, articleRefYear(a)); if (ks.length) return ks; const w = opWeek(a, a.laserDebut); return w ? [w] : []; }
+function cintrageOpWeeks(a) { const ks = weekKeysBetween(a.cintrageDebut, a.cintrageFin, articleRefYear(a)); if (ks.length) return ks; const w = opWeek(a, a.cintrageDebut); return w ? [w] : []; }
 
 function renderPlanningGrid() {
   const cur = isoWeekKey(new Date());
@@ -883,10 +892,35 @@ function chipsHTML(article, field, atelier) {
   return '<select multiple class="js-workers" data-field="' + field + '" size="5" aria-label="Choisir les ' + (field === 'soudeurs' ? 'soudeurs' : 'assembleurs') + ' dans la liste">' +
     list.map(w => '<option value="' + esc(w.name) + '" title="' + esc(w.groupe) + '" ' + (selected.has(normText(w.name)) ? 'selected' : '') + '>' + esc(w.name) + (w.groupe && normText(w.groupe) !== normText(atelier) ? ' — ' + esc(w.groupe) : '') + '</option>').join('') + '</select>';
 }
+
+function parseWeekToken(v) {
+  const s = String(v || '').trim();
+  let m = s.match(/^(\d{4})[\s\/-]*[SW](\d{1,2})$/i);
+  if (m) return { year: +m[1], week: +m[2] };
+  m = s.match(/^S\s*(\d{1,2})$/i);
+  if (m) return { year: null, week: +m[1] };
+  return null;
+}
+function articleRefYear(a) {
+  const b = String((a && a.bci) || '').trim().match(/^(\d{2,4})-/);
+  if (b) return b[1].length === 2 ? 2000 + (+b[1]) : +b[1];
+  const d = a && parseISO(a.dateExigee);
+  return d ? d.getFullYear() : new Date().getFullYear();
+}
 function articleWeeks(a) {
-  const canon = v => { const m = String(v || '').match(/(\d{4})-S(\d{1,2})/i); return m ? m[1] + '-S' + m[2].padStart(2, '0') : ''; };
-  const sC = canon(a.semDebut), eC = canon(a.semFin);
-  if (sC && eC) {
+  // v7.10 : semaines de PRODUCTION, sem. début → sem. fin incluses
+  // (formats « 2027-S02 » et « S 02 » acceptés ; année déduite du BCI si absente).
+  const sd = parseWeekToken(a.semDebut), sf = parseWeekToken(a.semFin);
+  if (sd || sf) {
+    const refY = articleRefYear(a);
+    const sw = sd ? sd.week : sf.week;
+    const ew = sf ? sf.week : sw;
+    let sy = sd && sd.year ? sd.year : refY;
+    let ey = sf && sf.year ? sf.year : sy;
+    if (sf && !sf.year && ew < sw) ey = sy + 1; // S52 → S02 : année suivante
+    if (sy > ey) sy = ey;
+    const sC = sy + '-S' + String(sw).padStart(2, '0');
+    const eC = ey + '-S' + String(ew).padStart(2, '0');
     const d0 = weekKeyToDate(sC), d1 = weekKeyToDate(eC);
     if (d0 && d1 && d1 >= d0) {
       const out = [];
@@ -895,10 +929,10 @@ function articleWeeks(a) {
     }
     return [sC];
   }
-  if (sC) return [sC];
   const w = weekOfArticle(a);
   return w ? [w] : [];
 }
+
 function renderAtelier() {
   const role = state.profile.role;
   if (role === 'visiteur') return;
@@ -1301,11 +1335,6 @@ function serverFilePath(a) {
     .replace(/\{ARTICLE_CODE\}/gi, artCode).replace(/\{OF\}/gi, String(a.of || ''))
     .replace(/\{ARTICLE\}/gi, String(a.article || '').trim());
 }
-function serverFileUrl(a) {
-  const p = serverFilePath(a);
-  if (!p) return '';
-  return 'file:///' + encodeURI(p.replace(/\\/g, '/'));
-}
 function openFiche(id) {
   const a = state.articles.find(x => x.id === id); if (!a) return;
   const role = state.profile.role;
@@ -1345,7 +1374,7 @@ function openFiche(id) {
     alerts.map(z => '<div class="falert ' + z.cls + '">' + esc(z.txt) + '</div>').join('') +
     '<div class="fiche-actions">' +
       '<button class="btn" id="fichePrint">' + ico('printer') + '<span>Imprimer la fiche</span></button>' +
-      (String(a.bci || '').trim() && serverFilePath(a) ? '<button type="button" class="btn" id="ficheServerBtn" title="' + esc(serverFilePath(a)) + '">Ouvrir le dossier de l’article (serveur) ↗</button><button type="button" class="btn" id="ficheServerCopy" title="Copier le chemin du dossier sur le serveur">Copier le chemin</button>' : '') +
+      (String(a.bci || '').trim() && serverFilePath(a) ? '<button type="button" class="btn" id="ficheServerCopy" title="' + esc(serverFilePath(a)) + '">Copier le chemin</button>' : '') +
       (role === 'atelier' ? '<button class="btn primary" id="ficheGoAtelier">Ouvrir dans « Mon atelier »</button>' : '') +
     '</div>' +
     '<div class="fiche-grid">' +
@@ -1401,11 +1430,6 @@ function openFiche(id) {
   );
   const fp = $('#modalBox .fiche-photo'); if (fp) fp.onclick = () => openLightbox(a);
   const pr2 = $('#fichePrint'); if (pr2) pr2.onclick = () => printFiche(a);
-  const _sb = $('#ficheServerBtn');
-  if (_sb) _sb.onclick = () => {
-    const u = serverFileUrl(a);
-    if (u) { window.open(u, '_blank'); toast('Ouverture du dossier serveur… (si le navigateur bloque file://, utilisez « Copier le chemin »)', '', 6500); }
-  };
   const _sc = $('#ficheServerCopy');
   if (_sc) _sc.onclick = async () => {
     const p = serverFilePath(a);
