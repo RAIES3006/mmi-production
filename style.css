@@ -847,3 +847,89 @@ footer.appfoot{padding:22px 28px;background:var(--card);border-top:1px solid var
  main{padding:0!important}
  .panel,.stat,.acard{box-shadow:none!important}
 }
+
+
+/* V9.1 — MMI Factory Control Room: dark industrial dashboard */
+html[data-theme="dark"]{
+ --bg:#071626;--card:#0d2033;--field:#10263b;--line:#1d3851;
+ --ink:#e7f0f8;--muted:#91a8bb;--red:#e34b58;--red-d:#b92f42;
+ --ok:#75c95b;--warn:#f2ad32;--bad:#f05259;--info:#3296e6;--violet:#9876dc;
+ --shadow:0 8px 24px rgba(0,0,0,.22);
+ color-scheme:dark;
+}
+html[data-theme="dark"] body{background:#061525;color:#e7f0f8}
+html[data-theme="dark"] .sidebar{background:#07192b;border-right:1px solid #1b344b;box-shadow:8px 0 24px rgba(0,0,0,.2)}
+html[data-theme="dark"] .side-brand{border-bottom:1px solid #1b344b}
+html[data-theme="dark"] .side-brand-txt b{color:#f1f6fb}
+html[data-theme="dark"] .side-brand-txt span,html[data-theme="dark"] .side-label{color:#8da7bd}
+html[data-theme="dark"] .side-nav button{color:#c8d6e3}
+html[data-theme="dark"] .side-nav button:hover{background:#102c46}
+html[data-theme="dark"] .side-nav button.active{background:linear-gradient(100deg,#0e4b7c,#12649a);border-left-color:#4aa7ef;color:#fff}
+html[data-theme="dark"] .side-theme,html[data-theme="dark"] .side-logout{background:#10263b;border-color:#23425e;color:#dce8f2}
+html[data-theme="dark"] .topbar2{background:#081a2c;border-bottom:1px solid #1d3851;box-shadow:0 5px 18px rgba(0,0,0,.16)}
+html[data-theme="dark"] .global-search{background:#10263b;border:1px solid #1e3c56}
+html[data-theme="dark"] .global-search input{color:#e7f0f8}
+html[data-theme="dark"] main{background:#061525}
+html[data-theme="dark"] .crumbsline{color:#7f9bb3}
+html[data-theme="dark"] .hero{background:linear-gradient(115deg,#0d2943,#10466a 62%,#12618a);border:1px solid #1c4a6b}
+html[data-theme="dark"] .panel,html[data-theme="dark"] .stat,html[data-theme="dark"] .acard,
+html[data-theme="dark"] .tracking-card,html[data-theme="dark"] .tracking-kpi{
+ background:#0d2033;border-color:#1c3852;color:#e7f0f8;box-shadow:0 8px 22px rgba(0,0,0,.18)
+}
+html[data-theme="dark"] .panel h3,html[data-theme="dark"] .acard h4,html[data-theme="dark"] .tracking-card h3{color:#f0f6fb}
+html[data-theme="dark"] .tblwrap{background:#0b1d30;border:1px solid #1c3852}
+html[data-theme="dark"] table.tbl{color:#dce8f2}
+html[data-theme="dark"] .tbl th{background:#102a42;color:#9fb5c8;border-bottom:1px solid #24435e}
+html[data-theme="dark"] .tbl td{border-color:#1a344b}
+html[data-theme="dark"] .tbl tbody tr:nth-child(even) td{background:#0e2439}
+html[data-theme="dark"] .tbl tr:hover td{background:#153651}
+html[data-theme="dark"] input,html[data-theme="dark"] select,html[data-theme="dark"] textarea{
+ background:#10263b;border-color:#25445e;color:#e7f0f8
+}
+html[data-theme="dark"] input::placeholder,html[data-theme="dark"] textarea::placeholder{color:#7892a8}
+html[data-theme="dark"] .btn{background:#15314a;border-color:#2a4c68;color:#e8f1f8}
+html[data-theme="dark"] .btn.primary{background:linear-gradient(110deg,#b72c43,#df4859);border-color:#df4859;color:#fff}
+html[data-theme="dark"] .badge,html[data-theme="dark"] .chip{border-color:#31516a}
+html[data-theme="dark"] .kpi-strip{background:#0d2033;border-color:#1c3852}
+html[data-theme="dark"] .kpi-cell{border-color:#1c3852}
+html[data-theme="dark"] .kpi-cell b,html[data-theme="dark"] .kpi-cell strong{color:#eaf3fa}
+html[data-theme="dark"] .tracking-card-photo{background:#10263b;border-color:#29465f}
+html[data-theme="dark"] .tracking-stage{background:#102a40;border-color:#25445e;color:#dbe8f2}
+html[data-theme="dark"] .tracking-stage.done{background:#15372e;border-color:#28634d}
+html[data-theme="dark"] .tracking-stage.running{background:#12344e;border-color:#245d83}
+html[data-theme="dark"] .tracking-stage.blocked{background:#40232b;border-color:#74323c}
+html[data-theme="dark"] footer.appfoot{background:#081a2c;border-color:#1d3851;color:#829bb0}
+html[data-theme="dark"] .modal{background:#0d2033;color:#e7f0f8}
+html[data-theme="dark"] .login-card{background:#0d2033;color:#e7f0f8}
+html[data-theme="dark"] .login-card input{background:#10263b;color:#e7f0f8}
+html[data-theme="dark"] .login-card .f{color:#b9cad8!important}
+
+/* Dashboard composition inspired by the supplied factory control-room reference */
+.dash-grid{grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:14px}
+#view-dashboard>.grid2:not(.dash-grid){grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+#view-dashboard .panel{min-width:0;overflow:hidden}
+#view-dashboard .panel h3{font-size:.84rem;text-transform:uppercase;letter-spacing:.055em}
+#view-dashboard .kpi-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;background:transparent;border:0;box-shadow:none}
+#view-dashboard .kpi-cell{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:16px;min-width:0}
+#view-dashboard .kpi-cell .n{font-size:clamp(1.35rem,2vw,2rem);font-weight:800;color:var(--info)}
+#view-dashboard .kpi-cell .l{color:var(--muted);font-size:.72rem;text-transform:uppercase;letter-spacing:.04em}
+#view-dashboard .kpi-cell .bar{height:6px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:12px}
+#view-dashboard .kpi-cell .bar i{display:block;height:100%;border-radius:9px;background:var(--info)}
+#view-dashboard .panel svg{max-width:100%}
+#view-dashboard .tblwrap{max-height:440px}
+#view-dashboard .tbl td:first-child img{max-width:46px;max-height:42px;object-fit:contain}
+#view-tracking .tracking-kpis{gap:10px}
+#view-tracking .tracking-kpi{border-radius:13px;padding:15px}
+#view-tracking .tracking-board{grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px}
+#view-tracking .tracking-card-photo{height:185px;object-fit:contain}
+#view-planif .panel,#view-analyses .panel,#view-anomalies .panel{border-radius:14px}
+@media(max-width:1100px){
+ #view-dashboard .kpi-strip{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .dash-grid,#view-dashboard>.grid2:not(.dash-grid){grid-template-columns:1fr}
+}
+@media(max-width:680px){
+ #view-dashboard .kpi-strip{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #view-dashboard .kpi-cell{padding:12px}
+ #view-dashboard .kpi-cell .n{font-size:1.35rem}
+ #view-tracking .tracking-board{grid-template-columns:1fr}
+}
