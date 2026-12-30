@@ -446,7 +446,7 @@ function showView(v) {
   state.view = v;
   $$('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   $$('#mainNav button').forEach(b => { let act = b.dataset.view === v; if (act && v === 'atelier' && b.dataset.atelier) act = b.dataset.atelier === (state.atelierCourant || ''); b.classList.toggle('active', act); if(act) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); });
-  const _lbl = { portail:'Portail des services', dashboard:'Direction — Tableau de bord', planif:'Planification', atelier:'Mon atelier', recherche:'Recherche', analyses:'Analyses', anomalies:'Anomalies & photos', params:'Paramètres' };
+  const _lbl = { portail:'Portail des services', dashboard:'Direction — Tableau de bord', planif:'Planification', atelier:'Mon atelier', tracking:'Suivi industriel', recherche:'Recherche', analyses:'Analyses', anomalies:'Anomalies & photos', params:'Paramètres' };
   const _bc = $('#breadcrumb'); if (_bc) _bc.innerHTML = 'Portail <span style="margin:0 6px">/</span> <b>' + (v === 'atelier' ? ((state.atelierCourant === '__LASER_OP__') ? 'Cintrage et soudure laser (opération)' : (state.atelierCourant || 'Mon atelier')) : (_lbl[v] || v)) + '</b>';
   renderAll(); window.scrollTo({ top: 0 });
 }
@@ -473,7 +473,7 @@ function renderAll() {
   if (_av) _av.textContent = (state.profile.label || 'MMI').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'MMI';
   updateNavCounts();
   ({ portail: renderPortail, dashboard: renderDashboard, planif: renderPlanif, atelier: renderAtelier,
-     recherche: renderSearch, analyses: renderAnalyses, anomalies: renderAnomalies, params: renderParams })[state.view]?.();
+     recherche: renderSearch, analyses: renderAnalyses, anomalies: renderAnomalies, params: renderParams, tracking: renderTrackingV8 })[state.view]?.();
   observePhotos(document);
 }
 function buildSideAteliers() {
