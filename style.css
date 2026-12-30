@@ -681,3 +681,15 @@ table.plan{table-layout:fixed;min-width:0}
 
 /* v7.8.1 — bouton anti-cache au pied de page */
 .appfoot .btn{margin-left:8px;vertical-align:middle}
+
+
+/* ========================================================================
+   v7.9 — Planning Gantt : barres pleines continues, semaine actuelle teintée
+   ======================================================================== */
+.plan th,.plan td{padding:6px 0}
+.plan-block.plan-seg{min-height:26px;margin:0 0 4px;padding:6px 2px}
+.plan-block.plan-seg.seg-start{margin-left:4px;padding-left:8px;text-align:left}
+.plan-block.plan-seg.seg-end{margin-right:4px}
+.plan-block.plan-seg.seg-start.seg-end{margin-left:4px;margin-right:4px;padding-left:2px;text-align:center}
+.plan td.plan-cur-col{background:rgba(200,16,46,.08)}
+@media print{ #printArea .plan th,#printArea .plan td{padding:3px 0} }

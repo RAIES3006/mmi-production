@@ -758,13 +758,7 @@ function renderPlanningGrid() {
     if (a.laser === 'Oui' || isLaserAtelier(a.atelier)) laserOpWeeks(a).forEach(w => allWeeks.add(w));
   });
   const sortedAll = Array.from(allWeeks).sort();
-  let startKey = sortedAll[0] || cur;
-  const curDate = weekKeyToDate(cur);
-  if (curDate) {
-    const minDate = new Date(curDate); minDate.setDate(minDate.getDate() - 14);
-    const minKey = isoWeekKey(minDate);
-    if (minKey < startKey) startKey = minKey;
-  }
+  let startKey = sortedAll[0] || cur; // v7.9 : aucune semaine vide avant la première activité (grille démarrant à la semaine actuelle au plus tôt)
   let endKey = sortedAll[sortedAll.length - 1] || cur;
   if (endKey < cur) endKey = cur;
   const weeks = [];
@@ -776,21 +770,20 @@ function renderPlanningGrid() {
   if (!weeks.includes(cur)) weeks.unshift(cur);
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412', '#0369a1'];
   const rowsAt = state.ateliers.filter(at => !isLaserAtelier(at));
-  const blockHTML = (a, color, segCls) => '<button type="button" class="plan-block plan-seg ' + segCls + '" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + qrDigits(a.of) + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc(a.of ? ('OF ' + qrDigits(a.of)) : (a.article || '—')) + '</button>';
+  const blockHTML = (a, color, segCls, label) => '<button type="button" class="plan-block plan-seg ' + segCls + '" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + qrDigits(a.of) + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc(label || '') + '</button>';
   const cellHTML = (list, color, wi, coversFn) => {
-    if (!list.length) return '<span class="plan-empty">—</span>';
-    const qty = list.reduce((s2, a) => s2 + (parseFloat(a.qte) || 0), 0);
-    const late = list.filter(isLate).length;
+    if (!list.length) return ''; // v7.9 : cellule vide — barre Gantt continue et propre
     const prevW = wi > 0 ? weeks[wi - 1] : null;
     const nextW = wi < weeks.length - 1 ? weeks[wi + 1] : null;
     return list.map(a => {
       const seg = [];
       if (!prevW || !coversFn(a, prevW)) seg.push('seg-start');
       if (!nextW || !coversFn(a, nextW)) seg.push('seg-end');
-      return blockHTML(a, color, seg.join(' '));
-    }).join('') + '<div class="plan-charge">' + list.length + ' art. · ' + qty + ' qté' + (late ? ' · <span class="wk-late">' + late + '</span>' : '') + '</div>';
+      const label = seg.includes('seg-start') ? (a.of ? 'OF ' + qrDigits(a.of) : (a.article || '—')) : ''; // v7.9 : N°OF écrit une seule fois, au début de la barre
+      return blockHTML(a, color, seg.join(' '), label);
+    }).join('');
   };
-  let html = '<table class="plan plan-weeks"><thead><tr><th class="plan-at-head">Atelier</th>' + weeks.map(w => {
+  let html = '<table class="plan plan-weeks"><colgroup><col style="width:110px">' + weeks.map(() => '<col>').join('') + '</colgroup><thead><tr><th class="plan-at-head">Atelier</th>' + weeks.map(w => {
     const off = weekOffsetFrom(w, cur);
     const rel = off === 0 ? 'Semaine actuelle' : ('Semaine ' + (off > 0 ? '+' + off : off));
     return '<th' + (off === 0 ? ' class="plan-cur-week"' : '') + '><span class="plan-wk-rel">' + esc(rel) + '</span><br><small>' + esc(w) + '</small></th>';
@@ -799,15 +792,15 @@ function renderPlanningGrid() {
     html += '<tr><th class="plan-at-name">' + esc(at) + '</th>';
     weeks.forEach((w, wi) => {
       const cell = state.articles.filter(a => a.atelier === at && coversAtelier(a, w));
-      html += '<td data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + cellHTML(cell, palette[i % palette.length], wi, coversAtelier) + '</td>';
+      html += '<td' + (w === cur ? ' class="plan-cur-col"' : '') + ' data-week="' + esc(w) + '" data-atelier="' + esc(at) + '">' + cellHTML(cell, palette[i % palette.length], wi, coversAtelier) + '</td>';
     });
     html += '</tr>';
   });
-  html += '<tr data-row="Cintrage"><th class="plan-at-name">Cintrage</th>' + weeks.map((w, wi) => '<td data-week="' + esc(w) + '" data-atelier="__CINTRAGE__">' + cellHTML(state.articles.filter(a => coversCintrage(a, w)), '#475569', wi, coversCintrage) + '</td>').join('') + '</tr>';
+  html += '<tr data-row="Cintrage"><th class="plan-at-name">Cintrage</th>' + weeks.map((w, wi) => '<td' + (w === cur ? ' class="plan-cur-col"' : '') + ' data-week="' + esc(w) + '" data-atelier="__CINTRAGE__">' + cellHTML(state.articles.filter(a => coversCintrage(a, w)), '#475569', wi, coversCintrage) + '</td>').join('') + '</tr>';
   html += '<tr class="plan-laser-row"><th class="plan-at-name plan-laser-head">Soudure laser</th>';
   weeks.forEach((w, wi) => {
     const cell = state.articles.filter(a => coversLaser(a, w));
-    html += '<td data-week="' + esc(w) + '" data-atelier="__LASER__">' + cellHTML(cell, '#334155', wi, coversLaser) + '</td>';
+    html += '<td' + (w === cur ? ' class="plan-cur-col"' : '') + ' data-week="' + esc(w) + '" data-atelier="__LASER__">' + cellHTML(cell, '#334155', wi, coversLaser) + '</td>';
   });
   html += '</tr></tbody></table>';
   $('#planningGrid').innerHTML = html;
@@ -1299,7 +1292,12 @@ function serverFilePath(a) {
   const yy = parts[0] || '', dossier = parts[1] || '';
   const year = /^\d{2}$/.test(yy) ? ('20' + yy) : yy;
   const artCode = String(a.article || '').trim().split(/\s+/)[0] || '';
-  return tpl.replace(/\{BCI\}/gi, bci).replace(/\{YEAR\}/gi, year).replace(/\{DOSSIER\}/gi, dossier)
+  const dossierKey = /^\d+$/.test(dossier) ? dossier.padStart(2, '0') : dossier;
+  const client = (typeof CFG !== 'undefined' && CFG && CFG.CLIENTS_CODES) ? String(CFG.CLIENTS_CODES[dossierKey] || CFG.CLIENTS_CODES[dossier] || '') : '';
+  return tpl
+    .replace(/\{DOSSIER\}-\{CLIENT\}/gi, client ? (dossier + '-' + client) : dossier) // v7.9 : code inconnu → dossier seul (sans tiret orphelin)
+    .replace(/\{CLIENT\}/gi, client)
+    .replace(/\{BCI\}/gi, bci).replace(/\{YEAR\}/gi, year).replace(/\{DOSSIER\}/gi, dossier)
     .replace(/\{ARTICLE_CODE\}/gi, artCode).replace(/\{OF\}/gi, String(a.of || ''))
     .replace(/\{ARTICLE\}/gi, String(a.article || '').trim());
 }
