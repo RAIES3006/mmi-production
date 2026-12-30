@@ -160,7 +160,7 @@
             <button data-tab="termines">Terminés<span class="cnt" data-c="termines">0</span></button>
           </div>
           <div class="searchbar"><div class="q"><input type="search" id="atelierSearch" placeholder="Rechercher dans mon atelier (article, BCI, N°OF…)"></div>
-            <select id="atelierSort"><option value="exigee">Tri : date exigée ↑</option><option value="prio">Tri : priorité</option><option value="article">Tri : article A→Z</option></select><div class="view-toggle" role="group" aria-label="Mode d'affichage des articles"><button type="button" id="viewGridBtn" title="Affichage cartes / icônes" aria-label="Affichage cartes"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-grid"/></svg><span>Cartes</span></button><button type="button" id="viewListBtn" title="Affichage liste compacte" aria-label="Affichage liste"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-file"/></svg><span>Liste</span></button></div></div>
+            <select id="atelierSort"><option value="exigee">Tri : date exigée ↑</option><option value="prio">Tri : priorité</option><option value="article">Tri : article A→Z</option></select><select id="atelierWeek" aria-label="Filtrer par semaine" title="Filtrer par semaine de production"><option value="">Toutes les semaines</option></select><div class="view-toggle" role="group" aria-label="Mode d'affichage des articles"><button type="button" id="viewGridBtn" title="Affichage cartes / icônes" aria-label="Affichage cartes"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-grid"/></svg><span>Cartes</span></button><button type="button" id="viewListBtn" title="Affichage liste compacte" aria-label="Affichage liste"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-file"/></svg><span>Liste</span></button></div></div>
           <div id="atelierCards" class="cards"></div>
           <div class="pager"><button class="btn" id="atelierPrev">← Précédent</button><span id="atelierPageInfo"></span><button class="btn" id="atelierNext">Suivant →</button></div>
         </section>
@@ -241,7 +241,7 @@
       </main>
     </div>
   </div>
-      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.5.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée.</footer>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 7.6.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée.</footer>
 </div>
 
 <!-- Fiche article / modale générique -->

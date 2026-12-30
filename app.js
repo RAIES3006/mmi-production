@@ -481,7 +481,7 @@ function buildSideAteliers() {
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412'];
   const ats = (state.ateliers || []).filter(at => !isLaserAtelier(at)).filter(at => role !== 'atelier' || (state.profile && state.profile.atelier === at));
   zone.innerHTML = ats.map((at, i) => '<button data-view="atelier" data-role="admin,atelier" data-atelier="' + esc(at) + '"><span class="nav-ico" style="color:' + palette[i % palette.length] + '">' + ico('factory') + '</span><span class="nav-label">' + esc(at) + '</span><span class="nav-count hidden" data-count-for="atelier:' + esc(at) + '"></span></button>').join('');
-  $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; showView('atelier'); });
+  $$('#sideAteliers button').forEach(b => b.onclick = () => { state.atelierCourant = b.dataset.atelier; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; showView('atelier'); });
 }
 function svcStats(list) {
   return { total: list.length, done: list.filter(a => ['Terminé', 'Sorti', 'Exporté'].includes(a.statut || computeStatut(a))).length, late: list.filter(isLate).length };
@@ -526,7 +526,7 @@ function renderPortail() {
   $('#svcGrid').innerHTML = cards.join('');
   $$('#svcGrid [data-open]').forEach(b => b.onclick = () => {
     const o = b.dataset.open;
-    if (o.indexOf('atelier:') === 0) { state.atelierCourant = o.slice(8); state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; showView('atelier'); }
+    if (o.indexOf('atelier:') === 0) { state.atelierCourant = o.slice(8); state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; showView('atelier'); }
     else showView(o);
   });
 }
@@ -634,7 +634,7 @@ function renderDashboard() {
   $('#retardMoyen').textContent = retardMoyen == null ? '—' : retardMoyen + ' jours';
   const tb = $('#tblRetards tbody');
   tb.innerHTML = retards.slice().sort((x, y) => (x.dateExigee || '').localeCompare(y.dateExigee || '')).slice(0, 50).map(a =>
-    '<tr>' + '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td><a href="#" data-fiche="' + esc(a.id) + '">' + esc(a.article) + '</a></td><td>' + esc(a.bci) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + fmtFR(a.dateExigee) + '</td><td><b class="muted">' + (daysBetween(a.dateExigee, today) || 0) + ' j</b></td><td>' + statutBadge(a) + '</td></tr>'
+    '<tr>' + '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td><a href="#" data-fiche="' + esc(a.id) + '">' + esc(a.article) + '</a></td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + fmtFR(a.dateExigee) + '</td><td><b class="muted">' + (daysBetween(a.dateExigee, today) || 0) + ' j</b></td><td>' + statutBadge(a) + '</td></tr>'
   ).join('') || '<tr><td colspan="8" class="muted">Aucun retard </td></tr>';
   observePhotos($('#view-dashboard'));
 }
@@ -695,10 +695,10 @@ function renderPlanif() {
   state.pages.plan = Math.min(state.pages.plan, totalPages);
   const page = list.slice((state.pages.plan - 1) * PAGE, state.pages.plan * PAGE);
   $('#planList').innerHTML = '<p class="small muted">' + list.length + ' article(s) non planifié(s) · ' + state.planSelected.size + ' sélectionné(s) (la sélection survit au changement de page)</p>' +
-    '<div class="tblwrap"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" id="planCheckAll" title="Tout cocher sur cette page"></th><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th></th></tr></thead><tbody>' +
+    '<div class="tblwrap"><table class="tbl"><thead><tr><th style="width:36px"><input type="checkbox" id="planCheckAll" title="Tout cocher sur cette page"></th><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th></th></tr></thead><tbody>' +
     page.map(a =>
       '<tr><td><input type="checkbox" class="planCheck" data-id="' + esc(a.id) + '" ' + (state.planSelected.has(a.id) ? 'checked' : '') + (a.id ? '' : ' disabled title="Sans N°OF : ligne exclue"') + ' aria-label="Sélectionner"></td>' +
-      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td><b>' + esc(a.article) + '</b>' + laserBadgeHTML(a) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td>' + fmtFR(a.dateExigee) + '</td>' +
+      '<td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td><b>' + esc(a.article) + '</b>' + laserBadgeHTML(a) + '</td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td><td class="nowrap-cell">' + fmtFR(a.dateExigee) + '</td>' +
       '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : a.tole === 'En cours' ? '<span class="badge tole-encours">En cours</span>' : esc(a.tole || '—')) + '</td>' +
       '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>'
     ).join('') + (page.length ? '' : '<tr><td colspan="10" class="muted">Aucun article non planifié avec ces critères </td></tr>') + '</tbody></table></div>';
@@ -739,7 +739,7 @@ function renderPlanningGrid() {
   weeks = weeks.slice(0, 14);
   const palette = ['#14607c', '#1d4ed8', '#b91c1c', '#0f766e', '#6d28d9', '#9a3412', '#0369a1'];
   const rowsAt = state.ateliers.filter(at => !isLaserAtelier(at));
-  const blockHTML = (a, color) => '<button type="button" class="plan-block" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + a.of + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc((a.of ? a.of + ' ' : '') + (a.article || '')) + '</button>';
+  const blockHTML = (a, color) => '<button type="button" class="plan-block" style="background:' + color + '" data-fiche="' + esc(a.id) + '" title="' + esc((a.of ? 'OF ' + a.of + ' · ' : '') + (a.article || '') + ' · Qté ' + esc(a.qte) + ' · ' + fmtFR(a.dateExigee) + ' · ' + esc(a.statut || '')) + '">' + esc(a.of ? ('OF ' + qrDigits(a.of)) : (a.article || '—')) // v7.6 : seul le N°OF dans le bloc (titre = détail complet) + '</button>';
   const cellHTML = (list, color) => {
     if (!list.length) return '<span class="muted">—</span>';
     const qty = list.reduce((s2, a) => s2 + (parseFloat(a.qte) || 0), 0);
@@ -781,8 +781,8 @@ function renderPlanCell() {
     ? state.articles.filter(a => (a.laser === 'Oui' && weekOfLaser(a) === week) || (isLaserAtelier(a.atelier) && weekOfArticle(a) === week))
     : state.articles.filter(a => a.atelier === atelier && weekOfArticle(a) === week);
   $('#planCellList').innerHTML = '<h4 style="margin:6px 0">Semaine ' + esc(week) + ' — ' + esc(isLaserRow ? 'Opération Cintrage et soudure laser' : atelier) + ' (' + list.length + ')</h4>' +
-    (list.length ? '<div class="tblwrap" style="max-height:300px"><table class="tbl"><thead><tr><th>Photo</th><th>ARTICLE</th><th>BCI</th><th>N°OF</th><th>Qté</th><th>Date exigée</th><th>Statut</th><th></th></tr></thead><tbody>' +
-      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td>' + esc(a.article) + laserBadgeHTML(a) + (isLaserRow && a.atelier ? ' <span class="small muted">(' + esc(a.atelier) + ')</span>' : '') + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.of) + '</td><td>' + esc(a.qte) + '</td><td>' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
+    (list.length ? '<div class="tblwrap" style="max-height:300px"><table class="tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Date exigée</th><th>Statut</th><th></th></tr></thead><tbody>' +
+      list.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + laserBadgeHTML(a) + (isLaserRow && a.atelier ? ' <span class="small muted">(' + esc(a.atelier) + ')</span>' : '') + '</td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td class="nowrap-cell">' + fmtFR(a.dateExigee) + '</td><td>' + statutBadge(a) + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche / déplacer</button></td></tr>').join('') +
       '</tbody></table></div>' : '<p class="muted small">Cellule vide.</p>');
   observePhotos($('#planCellList'));
 }
@@ -842,6 +842,22 @@ function chipsHTML(article, field, atelier) {
   return '<select multiple class="js-workers" data-field="' + field + '" size="5" aria-label="Choisir les ' + (field === 'soudeurs' ? 'soudeurs' : 'assembleurs') + ' dans la liste">' +
     list.map(w => '<option value="' + esc(w.name) + '" title="' + esc(w.groupe) + '" ' + (selected.has(normText(w.name)) ? 'selected' : '') + '>' + esc(w.name) + (w.groupe && normText(w.groupe) !== normText(atelier) ? ' — ' + esc(w.groupe) : '') + '</option>').join('') + '</select>';
 }
+function articleWeeks(a) {
+  const canon = v => { const m = String(v || '').match(/(\d{4})-S(\d{1,2})/i); return m ? m[1] + '-S' + m[2].padStart(2, '0') : ''; };
+  const sC = canon(a.semDebut), eC = canon(a.semFin);
+  if (sC && eC) {
+    const d0 = weekKeyToDate(sC), d1 = weekKeyToDate(eC);
+    if (d0 && d1 && d1 >= d0) {
+      const out = [];
+      for (let d = new Date(d0), guard = 0; d <= d1 && guard < 80; guard++) { out.push(isoWeekKey(d)); d.setDate(d.getDate() + 7); }
+      if (out.length) return out;
+    }
+    return [sC];
+  }
+  if (sC) return [sC];
+  const w = weekOfArticle(a);
+  return w ? [w] : [];
+}
 function renderAtelier() {
   const role = state.profile.role;
   if (role === 'visiteur') return;
@@ -853,7 +869,7 @@ function renderAtelier() {
     switcher = '<div class="rowflex" style="margin-bottom:10px"><div><label class="f">Atelier affiché</label><select id="atelierSwitch">' +
       state.ateliers.map(a => '<option ' + (a === state.atelierCourant ? 'selected' : '') + '>' + esc(a) + '</option>').join('') + '<option value="__LASER_OP__" ' + (state.atelierCourant === '__LASER_OP__' ? 'selected' : '') + '>Cintrage et soudure laser (opération)</option>' + '</select></div></div>';
     const zone = $('#atelierSwitchZone'); if (zone) zone.innerHTML = switcher;
-    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; renderAtelier(); };
+    const sw = $('#atelierSwitch'); if (sw) sw.onchange = () => { state.atelierCourant = sw.value; state.atelierTab = 'todo'; state.pages.atelier = 1; const _s = $('#atelierSearch'); if (_s) _s.value = ''; const _w = $('#atelierWeek'); if (_w) _w.value = ''; renderAtelier(); };
   }
   let mine = state.atelierCourant === '__LASER_OP__'
     ? state.articles.filter(a => a.laser === 'Oui' || isLaserAtelier(a.atelier))
@@ -862,10 +878,21 @@ function renderAtelier() {
   mine.forEach(a => counts[atelierTabOf(a)]++);
   $$('#atelierTabs .cnt').forEach(el => el.textContent = counts[el.dataset.c] || 0);
   $$('#atelierTabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === state.atelierTab));
+  const _wkSel = $('#atelierWeek'); // v7.6 : options = semaines réellement présentes dans cet atelier
+  if (_wkSel) {
+    const _curW = _wkSel.value || '';
+    const _wSet = new Set();
+    mine.forEach(a => articleWeeks(a).forEach(w => _wSet.add(w)));
+    const _wList = Array.from(_wSet).sort();
+    _wkSel.innerHTML = '<option value="">Toutes les semaines</option>' + _wList.map(w => '<option value="' + esc(w) + '"' + (w === _curW ? ' selected' : '') + '>' + esc(w) + '</option>').join('') + (_curW && !_wSet.has(_curW) ? '<option value="' + esc(_curW) + '" selected>' + esc(_curW) + '</option>' : '');
+    _wkSel.value = _curW;
+  }
   const q = normText($('#atelierSearch') ? $('#atelierSearch').value || '' : '');
   const qTokens = q.split(/\s+/).filter(Boolean); // v7.4 : recherche par mots (comme la Recherche globale)
   let list = mine.filter(a => atelierTabOf(a) === state.atelierTab);
   if (qTokens.length) list = list.filter(a => { const hay = normText([a.article, a.bci, a.of, a.couleur, a.assembleurs, a.soudeurs, a.statut, a.tole, a.priorite, a.remarques].join(' ')); return qTokens.every(t => hay.includes(t)); });
+  const _wkF = ($('#atelierWeek') || {}).value || ''; // v7.6 : filtre par semaine (sem. début → sem. fin incluses)
+  if (_wkF) list = list.filter(a => articleWeeks(a).includes(_wkF));
   const prioRank = p => ({ 'Urgente': 0, 'Haute': 1, 'Normale': 2, 'Basse': 3 }[p] ?? 2);
   const sort = ($('#atelierSort') || {}).value || 'exigee';
   list.sort((x, y) => sort === 'prio' ? prioRank(x.priorite) - prioRank(y.priorite) : sort === 'article' ? normText(x.article).localeCompare(normText(y.article)) : (x.dateExigee || '9999').localeCompare(y.dateExigee || '9999'));
@@ -881,7 +908,7 @@ function renderAtelier() {
   cont.className = state.atelierView === 'list' ? 'atelier-table-mode' : 'cards grid-mode';
   if (state.atelierView === 'list') {
     cont.innerHTML = page.length
-      ? '<div class="tblwrap atelier-tblwrap"><table class="tbl atelier-tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Couleur</th><th>Date exigée</th><th>Tôle</th><th>Statut</th><th>Soudure</th><th>Nom des assembleurs</th><th>Nom des soudeurs</th><th>Dressage</th><th>Qté fab.</th><th>Remarques</th><th>Actions</th></tr></thead><tbody>' + page.map(atelierRowHTML).join('') + '</tbody></table></div>'
+      ? '<div class="tblwrap atelier-tblwrap"><table class="tbl atelier-tbl"><thead><tr><th>Photo</th><th>BCI-Destination</th><th>N°OF</th><th>AFFAIRE</th><th>Qté</th><th>Couleur / traitement</th><th>N°Semaine début prod</th><th>N°Semaine fin prod</th><th>Soudure</th><th>Nom des assembleurs</th><th>Nom des soudeurs</th><th>Dressage</th><th>Date d\'entrée réel</th><th>Date de sortie réel</th><th>Fabrication terminée</th><th>Présence de tôle</th><th>Statut</th><th>Qté fabriquée</th><th>Remarques</th><th>Actions</th></tr></thead><tbody>' + page.map(atelierRowHTML).join('') + '</tbody></table></div>'
       : '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
   } else {
     cont.innerHTML = page.map(atelierCardHTML).join('') || '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
@@ -924,27 +951,33 @@ function atelierEditFieldsHTML(a) {
     '</div>';
 }
 
+
 function atelierRowHTML(a) {
-  // v7.4 : ligne de tableau compacte façon « Recherche » — petite photo, N°OF d'abord,
-  // saisie directe dans le tableau (soudure / assembleurs / soudeurs / dressage, comme la feuille DONNE).
+  // v7.6 : ligne « feuille DONNE » — mêmes colonnes que le tableur de l'atelier,
+  // saisie directe dans le tableau (soudure / assembleurs / soudeurs / dressage).
   const stCls = v => v === 'Terminé' ? ' st-ok' : (v === 'Bloqué' ? ' st-bad' : (v === 'En cours' ? ' st-warn' : ''));
   const selSoudure = '<select class="js-soudure' + stCls(a.soudure) + '" aria-label="Soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>';
   const selDressage = '<select class="js-dressage' + stCls(a.dressage) + '" aria-label="Dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>';
+  const fw = v => { const m = String(v || '').match(/(\d{4})-S(\d{1,2})/i); return m ? m[1] + '-S' + m[2].padStart(2, '0') : esc(v || '—'); };
   const alerts = alertChips(a);
   return '<tr class="acard" data-card="' + esc(a.id) + '">' +
     '<td>' + photoImgHTML(a, 'mini-photo') + '</td>' +
+    '<td class="bci-cell">' + esc(a.bci || '—') + '</td>' +
     '<td class="of-cell">' + esc(a.of || '—') + '</td>' +
     '<td><a href="#" data-fiche="' + esc(a.id) + '"><b>' + esc(a.article || '(article sans désignation)') + '</b></a>' + (alerts ? '<br>' + alerts : '') + laserBadgeHTML(a) + '</td>' +
-    '<td>' + esc(a.bci || '—') + '</td>' +
     '<td>' + esc(a.qte) + '</td>' +
     '<td>' + esc(a.couleur || '—') + '</td>' +
-    '<td class="nowrap">' + fmtFR(a.dateExigee) + '</td>' +
-    '<td>' + (normText(a.tole) === 'non' ? '<span class="badge tole-non">Non</span>' : esc(a.tole || '—')) + '</td>' +
-    '<td>' + statutBadge(a) + '</td>' +
+    '<td class="semaine-cell">' + fw(a.semDebut) + '</td>' +
+    '<td class="semaine-cell">' + fw(a.semFin) + '</td>' +
     '<td>' + selSoudure + '</td>' +
     '<td>' + chipsHTML(a, 'assembleurs', a.atelier || '') + '</td>' +
     '<td>' + chipsHTML(a, 'soudeurs', a.atelier || '') + '</td>' +
     '<td>' + selDressage + '</td>' +
+    '<td class="nowrap-cell">' + fmtFR(a.dateDebut) + '</td>' +
+    '<td class="nowrap-cell">' + fmtFR(a.dateSortie) + '</td>' +
+    '<td>' + (a.fabTerminee === 'Oui' ? '<span class="badge st-Terminé">✓ Oui</span>' : (a.fabTerminee === 'Non' ? '<span class="muted">Non</span>' : '<span class="muted">—</span>')) + '</td>' +
+    '<td>' + (normText(a.tole) === 'non' ? '<span class="badge tole-non">Non</span>' : esc(a.tole || '—')) + '</td>' +
+    '<td>' + statutBadge(a) + '</td>' +
     '<td><input type="number" class="js-qtefab qtefab-in" min="0" step="1" value="' + esc(a.qteFabriquee != null && a.qteFabriquee !== '' ? a.qteFabriquee : '') + '" placeholder="—" aria-label="Quantité fabriquée"></td>' +
     '<td><input type="text" class="js-remarques remarque-in" value="' + esc(a.remarques || '') + '" placeholder="Remarques…" aria-label="Remarques"></td>' +
     '<td><div class="atelier-actions">' +
@@ -1121,7 +1154,7 @@ function searchRowHTML(a) {
   return '<tr><td><input type="checkbox" class="searchCheck" data-id="' + esc(a.id) + '"></td><td>' + photoImgHTML(a, 'mini-photo') + '</td>' +
     '<td class="of-cell">' + esc(a.of || '—') + '</td>' +
     '<td><a href="#" data-fiche="' + esc(a.id) + '"><b>' + esc(a.article) + '</b></a><br>' + alertChips(a) + '</td>' +
-    '<td>' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td>' +
+    '<td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.couleur) + '</td>' +
     '<td class="nowrap">' + fmtFR(a.dateExigee) + '</td><td>' + esc(a.atelier || 'Non planifié') + '</td>' +
     '<td>' + (a.tole === 'Non' ? '<span class="badge tole-non">Non</span>' : esc(a.tole || '—')) + '</td><td>' + statutBadge(a) + '</td>' +
     '<td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>';
@@ -1196,7 +1229,6 @@ function printFiche(a) {
     '<div style="font-family:Arial,sans-serif;color:#111">' +
     '<img src="assets/logo.png" style="height:52px"><h1 style="font-size:20px;margin:8px 0 2px">Fiche article — ' + esc(a.article || '') + '</h1>' +
     '<p style="color:#555;margin:0 0 12px">BCI ' + esc(a.bci || '—') + ' · N°OF ' + esc(a.of || '—') + ' · Qté ' + esc(a.qte) + ' · ' + esc(a.couleur || '') + ' · Statut : ' + esc(a.statut || computeStatut(a)) + '</p>' +
-    '<div style="float:right;text-align:center;margin:0 0 10px 16px;border:1px solid #999;padding:8px"><img src="' + esc(articleQrSrc(a)) + '" style="width:118px;height:118px;display:block" alt="QR fiche"><div style="font-size:10px;margin-top:4px">Scannez pour ouvrir la fiche<br><b>' + esc(a.of || '—') + '</b></div></div>' +
     (fid ? '<p><img src="https://drive.google.com/thumbnail?id=' + esc(fid) + '&sz=w800" style="max-width:280px;border-radius:8px"></p>' : '') +
     '<table style="border-collapse:collapse;width:100%;font-size:13px">' +
     row('BCI-Destination', a.bci) + row('N°OF', a.of) + row('Article', a.article) + row('Quantité / fabriquée', a.qte + ' / ' + (a.qteFabriquee || '—')) +
@@ -1206,7 +1238,7 @@ function printFiche(a) {
     (role !== 'visiteur' ? row('Soudure', a.soudure) + row('Dressage', a.dressage) + row('Assembleurs', a.assembleurs) + row('Soudeurs', a.soudeurs) + row('Remarques', a.remarques) : '') +
     '</table>' +
     (a.alertes && a.alertes.length ? '<h3>Alertes</h3><ul>' + a.alertes.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>' : '') +
-    '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · N°OF : ' + esc(a.of || '—') + '<br>Lien direct (QR) : ' + esc(articleQrUrl(a)) + '</p></div>';
+    '<p style="color:#777;font-size:11px;margin-top:14px">MMI — Moderne Métal International · Fiche imprimée le ' + fmtFR(todayISO()) + ' · N°OF : ' + esc(a.of || '—') + '</p></div>';
   doPrint(null, 'fiche');
 }
 function openFiche(id) {
@@ -1251,7 +1283,6 @@ function openFiche(id) {
       (a.photoUrl ? '<a class="btn" href="' + esc(a.photoUrl) + '" target="_blank" rel="noopener" style="text-decoration:none">Ouvrir la photo dans Drive ↗</a>' : '') +
       (role === 'atelier' ? '<button class="btn primary" id="ficheGoAtelier">Ouvrir dans « Mon atelier »</button>' : '') +
     '</div>' +
-    '<div class="fiche-qr"><div>' + articleQrImg(a, 'fiche-qr-img') + '</div><div><b>QR code de la fiche</b><p class="small muted">Scannez avec la caméra du téléphone pour ouvrir directement cette fiche (OF ' + esc(a.of || '—') + ').</p><p class="fiche-qr-url">' + esc(articleQrUrl(a)) + '</p></div></div>' +
     '<div class="fiche-grid">' +
       // Colonne photo
       '<div class="fiche-photo-panel">' +
@@ -1445,7 +1476,7 @@ function renderAnomalies() {
   const page = list.slice((state.pages.anom - 1) * PAGE, state.pages.anom * PAGE);
   $('#anomPageInfo').textContent = 'Page ' + state.pages.anom + ' / ' + totalPages + ' · ' + list.length + ' article(s) avec anomalie';
   $('#anomaliesList').innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Atelier</th><th>Anomalies</th><th></th></tr></thead><tbody>' +
-    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + '</td><td>' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
+    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + '</td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
     (page.length ? '' : '<tr><td colspan="8" class="muted">Aucune anomalie pour ce filtre </td></tr>') + '</tbody></table></div>';
   wireFicheButtons($('#view-anomalies'));
   observePhotos($('#view-anomalies'));
@@ -1575,6 +1606,7 @@ function init() {
   $$('#atelierTabs button').forEach(b => b.onclick = () => { state.atelierTab = b.dataset.tab; state.pages.atelier = 1; renderAtelier(); });
   $('#atelierSearch').addEventListener('input', () => { state.pages.atelier = 1; renderAtelier(); });
   $('#atelierSort').onchange = () => { state.pages.atelier = 1; renderAtelier(); };
+  const _aw = $('#atelierWeek'); if (_aw) _aw.onchange = () => { state.pages.atelier = 1; renderAtelier(); }; // v7.6 : filtre semaines
   $('#atelierPrev').onclick = () => { if (state.pages.atelier > 1) { state.pages.atelier--; renderAtelier(); } };
   $('#atelierNext').onclick = () => { state.pages.atelier++; renderAtelier(); };
   // Anomalies
@@ -1691,8 +1723,8 @@ function planTable(at) {
     .map(a => [at === 'Cintrage' ? opWeek(a, a.cintrageDebut) : at === 'Soudure laser' ? opWeek(a, a.laserDebut) : weekOfArticle(a), a])
     .filter(r => !['Sorti', 'Exporté'].includes(r[1].statut)).sort((x, y) => String(x[0]).localeCompare(String(y[0])));
   return '<div class="print-head"><img src="assets/logo.png" alt="MMI"><div><h2>Planning — ' + esc(at) + '</h2><p>Édité le ' + fmtFR(todayISO()) + ' · ' + rows.length + ' article(s) · Moderne Métal International</p></div></div><table class="tbl"><thead><tr>' +
-    ['QR', 'Photo', 'N°OF', 'Semaine', 'Article', 'BCI', 'Qté', 'Couleur', 'Date exigée', 'Cintrage', 'Soudure laser', 'Statut'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
-    rows.map(([w, a]) => '<tr><td><img class="print-qr" src="' + esc(articleQrSrc(a)) + '" alt="QR ' + esc(a.of || '') + '"></td><td>' + printPhotoHTML(a) + '</td><td><b>' + esc(a.of || '—') + '</b></td>' + [w || '—', a.article, a.bci, a.qte, a.couleur || '—', fmtFR(a.dateExigee), a.cintrage === 'Oui' ? 'OUI' : 'NON', a.laser === 'Oui' ? 'OUI' : 'NON', a.statut || computeStatut(a)].map(v => '<td>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+    ['Photo', 'N°OF', 'Semaine', 'Article', 'BCI', 'Qté', 'Couleur', 'Date exigée', 'Cintrage', 'Soudure laser', 'Statut'].map(h => '<th>' + h + '</th>').join('') + '</tr></thead><tbody>' +
+    rows.map(([w, a]) => '<tr><td>' + printPhotoHTML(a) + '</td><td><b>' + esc(a.of || '—') + '</b></td>' + [w || '—', a.article, a.bci, a.qte, a.couleur || '—', fmtFR(a.dateExigee), a.cintrage === 'Oui' ? 'OUI' : 'NON', a.laser === 'Oui' ? 'OUI' : 'NON', a.statut || computeStatut(a)].map((v, vi) => '<td' + (vi === 0 || vi === 2 ? ' class="nowrap-cell"' : '') + '>' + esc(v) + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
 }
 function doPrint(html, mode) {
   const pa = $('#printArea'); if (!pa) { window.print(); return; }
@@ -1734,7 +1766,7 @@ function filterGrid() {
 
 
 /* ========================================================================
-   v7.5 — QR code : lien direct vers la fiche article + scanner intégré
+   v7.6 — Scanner QR : lit le code imprimé sur les plans de fabrication et ouvre l'article dans « Mon atelier » (modifiable). Aucune génération de QR par la plateforme.
    Formats reconnus (anciens plans de fabrication ET nouveaux QR de l'app) :
      BCC:… / BCI:… / OF:0037 / ART:CODE désignation / QTE:… / COUL:… / EXP:…
      https://raies3006.github.io/mmi-production/?of=OF0037&id=…
@@ -1799,36 +1831,7 @@ function findArticleByQr(list, p) {
 }
 /* QRPURE-END */
 
-const QR_PROD_URL = 'https://raies3006.github.io/mmi-production/';
-function appQrBase() {
-  const cfgUrl = (typeof CFG !== 'undefined' && CFG && CFG.APP_URL) ? String(CFG.APP_URL).trim() : '';
-  if (cfgUrl) return cfgUrl.replace(/\/?$/, '/');
-  const h = (location.hostname || '');
-  if (h === 'raies3006.github.io') return location.origin + location.pathname.replace(/[^/]*$/, '');
-  if (!h || h === 'localhost' || h === '127.0.0.1' || /e2b\.app$/i.test(h)) return QR_PROD_URL;
-  return location.origin + location.pathname.replace(/[^/]*$/, '');
-}
-function articleQrUrl(a) {
-  const p = new URLSearchParams();
-  if (a.of) p.set('of', String(a.of));
-  if (a.id) p.set('id', String(a.id));
-  return appQrBase() + '?' + p.toString();
-}
-function makeQrDataUrl(text) {
-  try {
-    if (typeof qrcode !== 'function') return '';
-    const qr = qrcode(0, 'M'); qr.addData(String(text)); qr.make();
-    return qr.createDataURL(8, 24);
-  } catch (e) { return ''; }
-}
-function articleQrSrc(a) {
-  const url = articleQrUrl(a);
-  return makeQrDataUrl(url) || ('https://api.qrserver.com/v1/create-qr-code/?size=360x360&margin=10&data=' + encodeURIComponent(url));
-}
-function articleQrImg(a, cls) {
-  return '<img class="qr-img ' + (cls || '') + '" src="' + esc(articleQrSrc(a)) + '" alt="QR — ouvrir la fiche ' + esc(a.of || '') + '">';
-}
-/* Lien profond : ?of=…&id=… conservé (sessionStorage) jusqu'après la connexion */
+/* Lien profond (optionnel) : ?of=…&id=… conservé (sessionStorage) jusqu'après la connexion */
 let qrPendingConsumed = false;
 function qrParamsFromLocation() {
   const o = {};
@@ -1850,11 +1853,37 @@ function takeQrPending() {
   return o ? ('?' + new URLSearchParams(o).toString()) : '';
 }
 function cleanQrUrl() { try { if (location.search || location.hash) history.replaceState({}, document.title, location.pathname); } catch (e) { } }
+function openArticleEditable(a) {
+  // v7.6 : comme « Ouvrir dans Mon atelier » depuis la fiche — atelier de l'article,
+  // onglet de son statut, recherche = son N°OF, ligne surlignée et sélectionnée pour modification.
+  const role = state.profile && state.profile.role;
+  if (role === 'visiteur' || !a.atelier || isLaserAtelier(a.atelier)) { openFiche(a.id); return; }
+  if (role === 'atelier' && normText(a.atelier) !== normText(state.profile.atelier)) {
+    toast('QR code : cet article appartient à « ' + a.atelier + ' » — fiche ouverte (lecture).', '', 6000);
+    openFiche(a.id); return;
+  }
+  state.atelierCourant = a.atelier;
+  state.atelierTab = atelierTabOf(a);
+  state.pages.atelier = 1;
+  const sEl = $('#atelierSearch'); if (sEl) sEl.value = a.of || a.article || '';
+  const wEl = $('#atelierWeek'); if (wEl) wEl.value = '';
+  showView('atelier');
+  renderAtelier();
+  setTimeout(() => {
+    const row = $$('#atelierCards .acard').find(el => el.dataset.card === a.id);
+    if (!row) return;
+    row.classList.add('qr-hit');
+    row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const f = row.querySelector('.js-soudure') || row.querySelector('.js-save');
+    if (f) setTimeout(() => { try { f.focus({ preventScroll: true }); } catch (e) { try { f.focus(); } catch (e2) { } } }, 650);
+  }, 80);
+  toast('QR code : article ' + (a.of || '') + ' ouvert dans Mon atelier — modifiable ici.', 'ok', 5000);
+}
 function openArticleFromQrText(text, origin) {
   const p = parseQrText(text);
   if (!state.articles || !state.articles.length) { toast('Données pas encore chargées — réessayez dans un instant.', 'err', 5000); return false; }
   const a = findArticleByQr(state.articles, p);
-  if (a) { openFiche(a.id); toast('QR code : fiche ' + (a.of || '') + ' ouverte ✓', 'ok', 4500); return true; }
+  if (a) { openArticleEditable(a); return true; } // v7.6 : « Mon atelier » modifiable, comme le bouton de la fiche
   const label = p.of || p.art || p.bci || '';
   toast('Aucun article trouvé pour ce QR code' + (label ? ' (' + label + ')' : '') + ' — article absent du planning ?', 'err', 6000);
   try {
@@ -1882,7 +1911,7 @@ function stopQrScanner() {
 }
 async function openQrScanner() {
   openModal('<div class="mhead"><h2>' + ico('scan') + ' Scanner un QR code</h2><button class="btn" id="qrClose1" aria-label="Fermer">' + ico('x') + '</button></div>' +
-    '<p class="small muted">Pointez la caméra vers le QR code d\'un plan de fabrication (ancien format BCI / OF / ART, ou nouveau QR de l\'application) : la fiche de l\'article s\'ouvrira automatiquement.</p>' +
+    '<p class="small muted">Pointez la caméra vers le QR code imprimé sur le plan de fabrication (format BCI / OF / ART) : l\'article s\'ouvrira directement dans « Mon atelier », prêt à être modifié.</p>' +
     '<video id="qrVideo" class="qr-video" playsinline muted></video>' +
     '<p id="qrStatus" class="small" style="margin:8px 0">Démarrage de la caméra…</p>' +
     '<div class="rowflex"><input type="text" id="qrManual" placeholder="Ou collez ici le texte du QR (OF, code article…)"><button type="button" class="btn primary" id="qrManualBtn">Ouvrir</button></div>' +
@@ -1898,12 +1927,12 @@ async function openQrScanner() {
     qrStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
     const vid = $('#qrVideo'); vid.srcObject = qrStream; await vid.play();
     if (!('BarcodeDetector' in window)) {
-      setQrStatus('Caméra ouverte, mais ce navigateur ne décode pas les QR codes (cas iPhone/Safari). Scannez le nouveau QR imprimé par l\'application avec la caméra native, ou collez le texte du code ci-dessous.');
+      setQrStatus('Caméra ouverte, mais ce navigateur ne décode pas les QR codes (cas iPhone/Safari). Collez ici le texte lu par la caméra native, ou saisissez le N°OF.');
       return;
     }
     let det = null;
     try { det = new BarcodeDetector({ formats: ['qr_code'] }); } catch (e) { det = null; }
-    if (!det) { setQrStatus('Décodage QR non disponible sur cet appareil — collez le texte du code ci-dessous, ou utilisez la caméra native sur le nouveau QR (URL).'); return; }
+    if (!det) { setQrStatus('Décodage QR non disponible sur cet appareil — collez le texte du code ci-dessous ou saisissez le N°OF.'); return; }
     setQrStatus('Caméra active — visez le QR code…');
     const loop = async () => {
       if (!qrStream) return;
@@ -1921,10 +1950,8 @@ async function openQrScanner() {
     };
     loop();
   } catch (e) {
-    setQrStatus('Caméra indisponible (' + (e && e.name === 'NotAllowedError' ? 'autorisation refusée' : 'non compatible') + '). Collez le texte du QR ci-dessous — ou scannez le nouveau QR (URL) avec la caméra native du téléphone.');
+    setQrStatus('Caméra indisponible (' + (e && e.name === 'NotAllowedError' ? 'autorisation refusée' : 'non compatible') + '). Collez le texte du QR ci-dessous ou saisissez le N°OF.');
   }
 }
 
-/* QRGEN-LIB-START — qrcode-generator 1.4.4 (MIT, kazuhikoarase) : génération QR hors-ligne, intégré pour garder un seul fichier app.js */
-var qrcode=function(){function i(t,r){function a(t,r){g=function(t){for(var r=new Array(t),e=0;e<t;e+=1){r[e]=new Array(t);for(var n=0;n<t;n+=1)r[e][n]=null}return r}(l=4*u+17),e(0,0),e(l-7,0),e(0,l-7),i(),o(),v(t,r),7<=u&&h(t),null==n&&(n=w(u,f,c)),d(n,r)}var u=t,f=y[r],g=null,l=0,n=null,c=[],s={},e=function(t,r){for(var e=-1;e<=7;e+=1)if(!(t+e<=-1||l<=t+e))for(var n=-1;n<=7;n+=1)r+n<=-1||l<=r+n||(g[t+e][r+n]=0<=e&&e<=6&&(0==n||6==n)||0<=n&&n<=6&&(0==e||6==e)||2<=e&&e<=4&&2<=n&&n<=4)},o=function(){for(var t=8;t<l-8;t+=1)null==g[t][6]&&(g[t][6]=t%2==0);for(var r=8;r<l-8;r+=1)null==g[6][r]&&(g[6][r]=r%2==0)},i=function(){for(var t=B.getPatternPosition(u),r=0;r<t.length;r+=1)for(var e=0;e<t.length;e+=1){var n=t[r],o=t[e];if(null==g[n][o])for(var i=-2;i<=2;i+=1)for(var a=-2;a<=2;a+=1)g[n+i][o+a]=-2==i||2==i||-2==a||2==a||0==i&&0==a}},h=function(t){for(var r=B.getBCHTypeNumber(u),e=0;e<18;e+=1){var n=!t&&1==(r>>e&1);g[Math.floor(e/3)][e%3+l-8-3]=n}for(e=0;e<18;e+=1){n=!t&&1==(r>>e&1);g[e%3+l-8-3][Math.floor(e/3)]=n}},v=function(t,r){for(var e=f<<3|r,n=B.getBCHTypeInfo(e),o=0;o<15;o+=1){var i=!t&&1==(n>>o&1);o<6?g[o][8]=i:o<8?g[o+1][8]=i:g[l-15+o][8]=i}for(o=0;o<15;o+=1){i=!t&&1==(n>>o&1);o<8?g[8][l-o-1]=i:o<9?g[8][15-o-1+1]=i:g[8][15-o-1]=i}g[l-8][8]=!t},d=function(t,r){for(var e=-1,n=l-1,o=7,i=0,a=B.getMaskFunction(r),u=l-1;0<u;u-=2)for(6==u&&(u-=1);;){for(var f=0;f<2;f+=1)if(null==g[n][u-f]){var c=!1;i<t.length&&(c=1==(t[i]>>>o&1)),a(n,u-f)&&(c=!c),g[n][u-f]=c,-1==(o-=1)&&(i+=1,o=7)}if((n+=e)<0||l<=n){n-=e,e=-e;break}}},w=function(t,r,e){for(var n=b.getRSBlocks(t,r),o=M(),i=0;i<e.length;i+=1){var a=e[i];o.put(a.getMode(),4),o.put(a.getLength(),B.getLengthInBits(a.getMode(),t)),a.write(o)}var u=0;for(i=0;i<n.length;i+=1)u+=n[i].dataCount;if(o.getLengthInBits()>8*u)throw"code length overflow. ("+o.getLengthInBits()+">"+8*u+")";for(o.getLengthInBits()+4<=8*u&&o.put(0,4);o.getLengthInBits()%8!=0;)o.putBit(!1);for(;!(o.getLengthInBits()>=8*u||(o.put(236,8),o.getLengthInBits()>=8*u));)o.put(17,8);return function(t,r){for(var e=0,n=0,o=0,i=new Array(r.length),a=new Array(r.length),u=0;u<r.length;u+=1){var f=r[u].dataCount,c=r[u].totalCount-f;n=Math.max(n,f),o=Math.max(o,c),i[u]=new Array(f);for(var g=0;g<i[u].length;g+=1)i[u][g]=255&t.getBuffer()[g+e];e+=f;var l=B.getErrorCorrectPolynomial(c),h=C(i[u],l.getLength()-1).mod(l);a[u]=new Array(l.getLength()-1);for(g=0;g<a[u].length;g+=1){var s=g+h.getLength()-a[u].length;a[u][g]=0<=s?h.getAt(s):0}}var v=0;for(g=0;g<r.length;g+=1)v+=r[g].totalCount;var d=new Array(v),w=0;for(g=0;g<n;g+=1)for(u=0;u<r.length;u+=1)g<i[u].length&&(d[w]=i[u][g],w+=1);for(g=0;g<o;g+=1)for(u=0;u<r.length;u+=1)g<a[u].length&&(d[w]=a[u][g],w+=1);return d}(o,n)};s.addData=function(t,r){var e=null;switch(r=r||"Byte"){case"Numeric":e=x(t);break;case"Alphanumeric":e=m(t);break;case"Byte":e=L(t);break;case"Kanji":e=D(t);break;default:throw"mode:"+r}c.push(e),n=null},s.isDark=function(t,r){if(t<0||l<=t||r<0||l<=r)throw t+","+r;return g[t][r]},s.getModuleCount=function(){return l},s.make=function(){if(u<1){for(var t=1;t<40;t++){for(var r=b.getRSBlocks(t,f),e=M(),n=0;n<c.length;n++){var o=c[n];e.put(o.getMode(),4),e.put(o.getLength(),B.getLengthInBits(o.getMode(),t)),o.write(e)}var i=0;for(n=0;n<r.length;n++)i+=r[n].dataCount;if(e.getLengthInBits()<=8*i)break}u=t}a(!1,function(){for(var t=0,r=0,e=0;e<8;e+=1){a(!0,e);var n=B.getLostPoint(s);(0==e||n<t)&&(t=n,r=e)}return r}())},s.createTableTag=function(t,r){t=t||2;var e="";e+='<table style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: "+(r=void 0===r?4*t:r)+"px;",e+='">',e+="<tbody>";for(var n=0;n<s.getModuleCount();n+=1){e+="<tr>";for(var o=0;o<s.getModuleCount();o+=1)e+='<td style="',e+=" border-width: 0px; border-style: none;",e+=" border-collapse: collapse;",e+=" padding: 0px; margin: 0px;",e+=" width: "+t+"px;",e+=" height: "+t+"px;",e+=" background-color: ",e+=s.isDark(n,o)?"#000000":"#ffffff",e+=";",e+='"/>';e+="</tr>"}return e+="</tbody>",e+="</table>"},s.createSvgTag=function(t,r,e,n){var o={};"object"==typeof t&&(t=(o=t).cellSize,r=o.margin,e=o.alt,n=o.title),t=t||2,r=void 0===r?4*t:r,(e="string"==typeof e?{text:e}:e||{}).text=e.text||null,e.id=e.text?e.id||"qrcode-description":null,(n="string"==typeof n?{text:n}:n||{}).text=n.text||null,n.id=n.text?n.id||"qrcode-title":null;var i,a,u,f,c=s.getModuleCount()*t+2*r,g="";for(f="l"+t+",0 0,"+t+" -"+t+",0 0,-"+t+"z ",g+='<svg version="1.1" xmlns="http://www.w3.org/2000/svg"',g+=o.scalable?"":' width="'+c+'px" height="'+c+'px"',g+=' viewBox="0 0 '+c+" "+c+'" ',g+=' preserveAspectRatio="xMinYMin meet"',g+=n.text||e.text?' role="img" aria-labelledby="'+p([n.id,e.id].join(" ").trim())+'"':"",g+=">",g+=n.text?'<title id="'+p(n.id)+'">'+p(n.text)+"</title>":"",g+=e.text?'<description id="'+p(e.id)+'">'+p(e.text)+"</description>":"",g+='<rect width="100%" height="100%" fill="white" cx="0" cy="0"/>',g+='<path d="',a=0;a<s.getModuleCount();a+=1)for(u=a*t+r,i=0;i<s.getModuleCount();i+=1)s.isDark(a,i)&&(g+="M"+(i*t+r)+","+u+f);return g+='" stroke="transparent" fill="black"/>',g+="</svg>"},s.createDataURL=function(o,t){o=o||2,t=void 0===t?4*o:t;var r=s.getModuleCount()*o+2*t,i=t,a=r-t;return I(r,r,function(t,r){if(i<=t&&t<a&&i<=r&&r<a){var e=Math.floor((t-i)/o),n=Math.floor((r-i)/o);return s.isDark(n,e)?0:1}return 1})},s.createImgTag=function(t,r,e){t=t||2,r=void 0===r?4*t:r;var n=s.getModuleCount()*t+2*r,o="";return o+="<img",o+=' src="',o+=s.createDataURL(t,r),o+='"',o+=' width="',o+=n,o+='"',o+=' height="',o+=n,o+='"',e&&(o+=' alt="',o+=p(e),o+='"'),o+="/>"};var p=function(t){for(var r="",e=0;e<t.length;e+=1){var n=t.charAt(e);switch(n){case"<":r+="&lt;";break;case">":r+="&gt;";break;case"&":r+="&amp;";break;case'"':r+="&quot;";break;default:r+=n}}return r};return s.createASCII=function(t,r){if((t=t||1)<2)return function(t){t=void 0===t?2:t;var r,e,n,o,i,a=1*s.getModuleCount()+2*t,u=t,f=a-t,c={"██":"█","█ ":"▀"," █":"▄","  ":" "},g={"██":"▀","█ ":"▀"," █":" ","  ":" "},l="";for(r=0;r<a;r+=2){for(n=Math.floor((r-u)/1),o=Math.floor((r+1-u)/1),e=0;e<a;e+=1)i="█",u<=e&&e<f&&u<=r&&r<f&&s.isDark(n,Math.floor((e-u)/1))&&(i=" "),u<=e&&e<f&&u<=r+1&&r+1<f&&s.isDark(o,Math.floor((e-u)/1))?i+=" ":i+="█",l+=t<1&&f<=r+1?g[i]:c[i];l+="\n"}return a%2&&0<t?l.substring(0,l.length-a-1)+Array(1+a).join("▀"):l.substring(0,l.length-1)}(r);t-=1,r=void 0===r?2*t:r;var e,n,o,i,a=s.getModuleCount()*t+2*r,u=r,f=a-r,c=Array(t+1).join("██"),g=Array(t+1).join("  "),l="",h="";for(e=0;e<a;e+=1){for(o=Math.floor((e-u)/t),h="",n=0;n<a;n+=1)i=1,u<=n&&n<f&&u<=e&&e<f&&s.isDark(o,Math.floor((n-u)/t))&&(i=0),h+=i?c:g;for(o=0;o<t;o+=1)l+=h+"\n"}return l.substring(0,l.length-1)},s.renderTo2dContext=function(t,r){r=r||2;for(var e=s.getModuleCount(),n=0;n<e;n++)for(var o=0;o<e;o++)t.fillStyle=s.isDark(n,o)?"black":"white",t.fillRect(n*r,o*r,r,r)},s}i.stringToBytes=(i.stringToBytesFuncs={default:function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);r.push(255&n)}return r}}).default,i.createStringToBytes=function(u,f){var i=function(){function t(){var t=r.read();if(-1==t)throw"eof";return t}for(var r=S(u),e=0,n={};;){var o=r.read();if(-1==o)break;var i=t(),a=t()<<8|t();n[String.fromCharCode(o<<8|i)]=a,e+=1}if(e!=f)throw e+" != "+f;return n}(),a="?".charCodeAt(0);return function(t){for(var r=[],e=0;e<t.length;e+=1){var n=t.charCodeAt(e);if(n<128)r.push(n);else{var o=i[t.charAt(e)];"number"==typeof o?(255&o)==o?r.push(o):(r.push(o>>>8),r.push(255&o)):r.push(a)}}return r}};var r,t,a=1,u=2,o=4,f=8,y={L:1,M:0,Q:3,H:2},e=0,n=1,c=2,g=3,l=4,h=5,s=6,v=7,B=(r=[[],[6,18],[6,22],[6,26],[6,30],[6,34],[6,22,38],[6,24,42],[6,26,46],[6,28,50],[6,30,54],[6,32,58],[6,34,62],[6,26,46,66],[6,26,48,70],[6,26,50,74],[6,30,54,78],[6,30,56,82],[6,30,58,86],[6,34,62,90],[6,28,50,72,94],[6,26,50,74,98],[6,30,54,78,102],[6,28,54,80,106],[6,32,58,84,110],[6,30,58,86,114],[6,34,62,90,118],[6,26,50,74,98,122],[6,30,54,78,102,126],[6,26,52,78,104,130],[6,30,56,82,108,134],[6,34,60,86,112,138],[6,30,58,86,114,142],[6,34,62,90,118,146],[6,30,54,78,102,126,150],[6,24,50,76,102,128,154],[6,28,54,80,106,132,158],[6,32,58,84,110,136,162],[6,26,54,82,110,138,166],[6,30,58,86,114,142,170]],(t={}).getBCHTypeInfo=function(t){for(var r=t<<10;0<=d(r)-d(1335);)r^=1335<<d(r)-d(1335);return 21522^(t<<10|r)},t.getBCHTypeNumber=function(t){for(var r=t<<12;0<=d(r)-d(7973);)r^=7973<<d(r)-d(7973);return t<<12|r},t.getPatternPosition=function(t){return r[t-1]},t.getMaskFunction=function(t){switch(t){case e:return function(t,r){return(t+r)%2==0};case n:return function(t,r){return t%2==0};case c:return function(t,r){return r%3==0};case g:return function(t,r){return(t+r)%3==0};case l:return function(t,r){return(Math.floor(t/2)+Math.floor(r/3))%2==0};case h:return function(t,r){return t*r%2+t*r%3==0};case s:return function(t,r){return(t*r%2+t*r%3)%2==0};case v:return function(t,r){return(t*r%3+(t+r)%2)%2==0};default:throw"bad maskPattern:"+t}},t.getErrorCorrectPolynomial=function(t){for(var r=C([1],0),e=0;e<t;e+=1)r=r.multiply(C([1,w.gexp(e)],0));return r},t.getLengthInBits=function(t,r){if(1<=r&&r<10)switch(t){case a:return 10;case u:return 9;case o:case f:return 8;default:throw"mode:"+t}else if(r<27)switch(t){case a:return 12;case u:return 11;case o:return 16;case f:return 10;default:throw"mode:"+t}else{if(!(r<41))throw"type:"+r;switch(t){case a:return 14;case u:return 13;case o:return 16;case f:return 12;default:throw"mode:"+t}}},t.getLostPoint=function(t){for(var r=t.getModuleCount(),e=0,n=0;n<r;n+=1)for(var o=0;o<r;o+=1){for(var i=0,a=t.isDark(n,o),u=-1;u<=1;u+=1)if(!(n+u<0||r<=n+u))for(var f=-1;f<=1;f+=1)o+f<0||r<=o+f||0==u&&0==f||a==t.isDark(n+u,o+f)&&(i+=1);5<i&&(e+=3+i-5)}for(n=0;n<r-1;n+=1)for(o=0;o<r-1;o+=1){var c=0;t.isDark(n,o)&&(c+=1),t.isDark(n+1,o)&&(c+=1),t.isDark(n,o+1)&&(c+=1),t.isDark(n+1,o+1)&&(c+=1),0!=c&&4!=c||(e+=3)}for(n=0;n<r;n+=1)for(o=0;o<r-6;o+=1)t.isDark(n,o)&&!t.isDark(n,o+1)&&t.isDark(n,o+2)&&t.isDark(n,o+3)&&t.isDark(n,o+4)&&!t.isDark(n,o+5)&&t.isDark(n,o+6)&&(e+=40);for(o=0;o<r;o+=1)for(n=0;n<r-6;n+=1)t.isDark(n,o)&&!t.isDark(n+1,o)&&t.isDark(n+2,o)&&t.isDark(n+3,o)&&t.isDark(n+4,o)&&!t.isDark(n+5,o)&&t.isDark(n+6,o)&&(e+=40);var g=0;for(o=0;o<r;o+=1)for(n=0;n<r;n+=1)t.isDark(n,o)&&(g+=1);return e+=Math.abs(100*g/r/r-50)/5*10},t);function d(t){for(var r=0;0!=t;)r+=1,t>>>=1;return r}var w=function(){for(var r=new Array(256),e=new Array(256),t=0;t<8;t+=1)r[t]=1<<t;for(t=8;t<256;t+=1)r[t]=r[t-4]^r[t-5]^r[t-6]^r[t-8];for(t=0;t<255;t+=1)e[r[t]]=t;var n={glog:function(t){if(t<1)throw"glog("+t+")";return e[t]},gexp:function(t){for(;t<0;)t+=255;for(;256<=t;)t-=255;return r[t]}};return n}();function C(n,o){if(void 0===n.length)throw n.length+"/"+o;var r=function(){for(var t=0;t<n.length&&0==n[t];)t+=1;for(var r=new Array(n.length-t+o),e=0;e<n.length-t;e+=1)r[e]=n[e+t];return r}(),i={getAt:function(t){return r[t]},getLength:function(){return r.length},multiply:function(t){for(var r=new Array(i.getLength()+t.getLength()-1),e=0;e<i.getLength();e+=1)for(var n=0;n<t.getLength();n+=1)r[e+n]^=w.gexp(w.glog(i.getAt(e))+w.glog(t.getAt(n)));return C(r,0)},mod:function(t){if(i.getLength()-t.getLength()<0)return i;for(var r=w.glog(i.getAt(0))-w.glog(t.getAt(0)),e=new Array(i.getLength()),n=0;n<i.getLength();n+=1)e[n]=i.getAt(n);for(n=0;n<t.getLength();n+=1)e[n]^=w.gexp(w.glog(t.getAt(n))+r);return C(e,0).mod(t)}};return i}function p(){var e=[],o={writeByte:function(t){e.push(255&t)},writeShort:function(t){o.writeByte(t),o.writeByte(t>>>8)},writeBytes:function(t,r,e){r=r||0,e=e||t.length;for(var n=0;n<e;n+=1)o.writeByte(t[n+r])},writeString:function(t){for(var r=0;r<t.length;r+=1)o.writeByte(t.charCodeAt(r))},toByteArray:function(){return e},toString:function(){var t="";t+="[";for(var r=0;r<e.length;r+=1)0<r&&(t+=","),t+=e[r];return t+="]"}};return o}var k,A,b=(k=[[1,26,19],[1,26,16],[1,26,13],[1,26,9],[1,44,34],[1,44,28],[1,44,22],[1,44,16],[1,70,55],[1,70,44],[2,35,17],[2,35,13],[1,100,80],[2,50,32],[2,50,24],[4,25,9],[1,134,108],[2,67,43],[2,33,15,2,34,16],[2,33,11,2,34,12],[2,86,68],[4,43,27],[4,43,19],[4,43,15],[2,98,78],[4,49,31],[2,32,14,4,33,15],[4,39,13,1,40,14],[2,121,97],[2,60,38,2,61,39],[4,40,18,2,41,19],[4,40,14,2,41,15],[2,146,116],[3,58,36,2,59,37],[4,36,16,4,37,17],[4,36,12,4,37,13],[2,86,68,2,87,69],[4,69,43,1,70,44],[6,43,19,2,44,20],[6,43,15,2,44,16],[4,101,81],[1,80,50,4,81,51],[4,50,22,4,51,23],[3,36,12,8,37,13],[2,116,92,2,117,93],[6,58,36,2,59,37],[4,46,20,6,47,21],[7,42,14,4,43,15],[4,133,107],[8,59,37,1,60,38],[8,44,20,4,45,21],[12,33,11,4,34,12],[3,145,115,1,146,116],[4,64,40,5,65,41],[11,36,16,5,37,17],[11,36,12,5,37,13],[5,109,87,1,110,88],[5,65,41,5,66,42],[5,54,24,7,55,25],[11,36,12,7,37,13],[5,122,98,1,123,99],[7,73,45,3,74,46],[15,43,19,2,44,20],[3,45,15,13,46,16],[1,135,107,5,136,108],[10,74,46,1,75,47],[1,50,22,15,51,23],[2,42,14,17,43,15],[5,150,120,1,151,121],[9,69,43,4,70,44],[17,50,22,1,51,23],[2,42,14,19,43,15],[3,141,113,4,142,114],[3,70,44,11,71,45],[17,47,21,4,48,22],[9,39,13,16,40,14],[3,135,107,5,136,108],[3,67,41,13,68,42],[15,54,24,5,55,25],[15,43,15,10,44,16],[4,144,116,4,145,117],[17,68,42],[17,50,22,6,51,23],[19,46,16,6,47,17],[2,139,111,7,140,112],[17,74,46],[7,54,24,16,55,25],[34,37,13],[4,151,121,5,152,122],[4,75,47,14,76,48],[11,54,24,14,55,25],[16,45,15,14,46,16],[6,147,117,4,148,118],[6,73,45,14,74,46],[11,54,24,16,55,25],[30,46,16,2,47,17],[8,132,106,4,133,107],[8,75,47,13,76,48],[7,54,24,22,55,25],[22,45,15,13,46,16],[10,142,114,2,143,115],[19,74,46,4,75,47],[28,50,22,6,51,23],[33,46,16,4,47,17],[8,152,122,4,153,123],[22,73,45,3,74,46],[8,53,23,26,54,24],[12,45,15,28,46,16],[3,147,117,10,148,118],[3,73,45,23,74,46],[4,54,24,31,55,25],[11,45,15,31,46,16],[7,146,116,7,147,117],[21,73,45,7,74,46],[1,53,23,37,54,24],[19,45,15,26,46,16],[5,145,115,10,146,116],[19,75,47,10,76,48],[15,54,24,25,55,25],[23,45,15,25,46,16],[13,145,115,3,146,116],[2,74,46,29,75,47],[42,54,24,1,55,25],[23,45,15,28,46,16],[17,145,115],[10,74,46,23,75,47],[10,54,24,35,55,25],[19,45,15,35,46,16],[17,145,115,1,146,116],[14,74,46,21,75,47],[29,54,24,19,55,25],[11,45,15,46,46,16],[13,145,115,6,146,116],[14,74,46,23,75,47],[44,54,24,7,55,25],[59,46,16,1,47,17],[12,151,121,7,152,122],[12,75,47,26,76,48],[39,54,24,14,55,25],[22,45,15,41,46,16],[6,151,121,14,152,122],[6,75,47,34,76,48],[46,54,24,10,55,25],[2,45,15,64,46,16],[17,152,122,4,153,123],[29,74,46,14,75,47],[49,54,24,10,55,25],[24,45,15,46,46,16],[4,152,122,18,153,123],[13,74,46,32,75,47],[48,54,24,14,55,25],[42,45,15,32,46,16],[20,147,117,4,148,118],[40,75,47,7,76,48],[43,54,24,22,55,25],[10,45,15,67,46,16],[19,148,118,6,149,119],[18,75,47,31,76,48],[34,54,24,34,55,25],[20,45,15,61,46,16]],(A={}).getRSBlocks=function(t,r){var e=function(t,r){switch(r){case y.L:return k[4*(t-1)+0];case y.M:return k[4*(t-1)+1];case y.Q:return k[4*(t-1)+2];case y.H:return k[4*(t-1)+3];default:return}}(t,r);if(void 0===e)throw"bad rs block @ typeNumber:"+t+"/errorCorrectionLevel:"+r;for(var n,o,i=e.length/3,a=[],u=0;u<i;u+=1)for(var f=e[3*u+0],c=e[3*u+1],g=e[3*u+2],l=0;l<f;l+=1)a.push((n=g,o=void 0,(o={}).totalCount=c,o.dataCount=n,o));return a},A),M=function(){var e=[],n=0,o={getBuffer:function(){return e},getAt:function(t){var r=Math.floor(t/8);return 1==(e[r]>>>7-t%8&1)},put:function(t,r){for(var e=0;e<r;e+=1)o.putBit(1==(t>>>r-e-1&1))},getLengthInBits:function(){return n},putBit:function(t){var r=Math.floor(n/8);e.length<=r&&e.push(0),t&&(e[r]|=128>>>n%8),n+=1}};return o},x=function(t){var r=a,n=t,e={getMode:function(){return r},getLength:function(t){return n.length},write:function(t){for(var r=n,e=0;e+2<r.length;)t.put(o(r.substring(e,e+3)),10),e+=3;e<r.length&&(r.length-e==1?t.put(o(r.substring(e,e+1)),4):r.length-e==2&&t.put(o(r.substring(e,e+2)),7))}},o=function(t){for(var r=0,e=0;e<t.length;e+=1)r=10*r+i(t.charAt(e));return r},i=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);throw"illegal char :"+t};return e},m=function(t){var r=u,n=t,e={getMode:function(){return r},getLength:function(t){return n.length},write:function(t){for(var r=n,e=0;e+1<r.length;)t.put(45*o(r.charAt(e))+o(r.charAt(e+1)),11),e+=2;e<r.length&&t.put(o(r.charAt(e)),6)}},o=function(t){if("0"<=t&&t<="9")return t.charCodeAt(0)-"0".charCodeAt(0);if("A"<=t&&t<="Z")return t.charCodeAt(0)-"A".charCodeAt(0)+10;switch(t){case" ":return 36;case"$":return 37;case"%":return 38;case"*":return 39;case"+":return 40;case"-":return 41;case".":return 42;case"/":return 43;case":":return 44;default:throw"illegal char :"+t}};return e},L=function(t){var r=o,e=i.stringToBytes(t),n={getMode:function(){return r},getLength:function(t){return e.length},write:function(t){for(var r=0;r<e.length;r+=1)t.put(e[r],8)}};return n},D=function(t){var r=f,e=i.stringToBytesFuncs.SJIS;if(!e)throw"sjis not supported.";!function(){var t=e("友");if(2!=t.length||38726!=(t[0]<<8|t[1]))throw"sjis not supported."}();var o=e(t),n={getMode:function(){return r},getLength:function(t){return~~(o.length/2)},write:function(t){for(var r=o,e=0;e+1<r.length;){var n=(255&r[e])<<8|255&r[e+1];if(33088<=n&&n<=40956)n-=33088;else{if(!(57408<=n&&n<=60351))throw"illegal char at "+(e+1)+"/"+n;n-=49472}n=192*(n>>>8&255)+(255&n),t.put(n,13),e+=2}if(e<r.length)throw"illegal char at "+(e+1)}};return n},S=function(t){var e=t,n=0,o=0,i=0,r={read:function(){for(;i<8;){if(n>=e.length){if(0==i)return-1;throw"unexpected end of file./"+i}var t=e.charAt(n);if(n+=1,"="==t)return i=0,-1;t.match(/^\s$/)||(o=o<<6|a(t.charCodeAt(0)),i+=6)}var r=o>>>i-8&255;return i-=8,r}},a=function(t){if(65<=t&&t<=90)return t-65;if(97<=t&&t<=122)return t-97+26;if(48<=t&&t<=57)return t-48+52;if(43==t)return 62;if(47==t)return 63;throw"c:"+t};return r},I=function(t,r,e){for(var n=function(t,r){var n=t,o=r,l=new Array(t*r),e={setPixel:function(t,r,e){l[r*n+t]=e},write:function(t){t.writeString("GIF87a"),t.writeShort(n),t.writeShort(o),t.writeByte(128),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(0),t.writeByte(255),t.writeByte(255),t.writeByte(255),t.writeString(","),t.writeShort(0),t.writeShort(0),t.writeShort(n),t.writeShort(o),t.writeByte(0);var r=i(2);t.writeByte(2);for(var e=0;255<r.length-e;)t.writeByte(255),t.writeBytes(r,e,255),e+=255;t.writeByte(r.length-e),t.writeBytes(r,e,r.length-e),t.writeByte(0),t.writeString(";")}},i=function(t){for(var r=1<<t,e=1+(1<<t),n=t+1,o=h(),i=0;i<r;i+=1)o.add(String.fromCharCode(i));o.add(String.fromCharCode(r)),o.add(String.fromCharCode(e));var a=p(),u=function(t){var e=t,n=0,o=0,r={write:function(t,r){if(t>>>r!=0)throw"length over";for(;8<=n+r;)e.writeByte(255&(t<<n|o)),r-=8-n,t>>>=8-n,n=o=0;o|=t<<n,n+=r},flush:function(){0<n&&e.writeByte(o)}};return r}(a);u.write(r,n);var f=0,c=String.fromCharCode(l[f]);for(f+=1;f<l.length;){var g=String.fromCharCode(l[f]);f+=1,o.contains(c+g)?c+=g:(u.write(o.indexOf(c),n),o.size()<4095&&(o.size()==1<<n&&(n+=1),o.add(c+g)),c=g)}return u.write(o.indexOf(c),n),u.write(e,n),u.flush(),a.toByteArray()},h=function(){var r={},e=0,n={add:function(t){if(n.contains(t))throw"dup key:"+t;r[t]=e,e+=1},size:function(){return e},indexOf:function(t){return r[t]},contains:function(t){return void 0!==r[t]}};return n};return e}(t,r),o=0;o<r;o+=1)for(var i=0;i<t;i+=1)n.setPixel(i,o,e(i,o));var a=p();n.write(a);for(var u=function(){function e(t){a+=String.fromCharCode(r(63&t))}var n=0,o=0,i=0,a="",t={},r=function(t){if(t<0);else{if(t<26)return 65+t;if(t<52)return t-26+97;if(t<62)return t-52+48;if(62==t)return 43;if(63==t)return 47}throw"n:"+t};return t.writeByte=function(t){for(n=n<<8|255&t,o+=8,i+=1;6<=o;)e(n>>>o-6),o-=6},t.flush=function(){if(0<o&&(e(n<<6-o),o=n=0),i%3!=0)for(var t=3-i%3,r=0;r<t;r+=1)a+="="},t.toString=function(){return a},t}(),f=a.toByteArray(),c=0;c<f.length;c+=1)u.writeByte(f[c]);return u.flush(),"data:image/gif;base64,"+u};return i}();qrcode.stringToBytesFuncs["UTF-8"]=function(t){return function(t){for(var r=[],e=0;e<t.length;e++){var n=t.charCodeAt(e);n<128?r.push(n):n<2048?r.push(192|n>>6,128|63&n):n<55296||57344<=n?r.push(224|n>>12,128|n>>6&63,128|63&n):(e++,n=65536+((1023&n)<<10|1023&t.charCodeAt(e)),r.push(240|n>>18,128|n>>12&63,128|n>>6&63,128|63&n))}return r}(t)},function(t){"function"==typeof define&&define.amd?define([],t):"object"==typeof exports&&(module.exports=t())}(function(){return qrcode});
-/* QRGEN-LIB-END */
+

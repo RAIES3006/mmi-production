@@ -619,3 +619,24 @@ body.print-plan #printArea{display:block;--ink:#000;color:#000}#printArea table{
 @media print{
   #printArea .print-qr{width:52px;height:52px;background:#fff}
 }
+
+
+/* ========================================================================
+   v7.6 — Atelier façon feuille DONNE, planning « OF seul », BCI insécable, moins de vide
+   ======================================================================== */
+.tbl th,.tbl td{padding:6px 8px}
+td.bci-cell,.nowrap-cell{white-space:nowrap!important}
+td.bci-cell{font-weight:700}
+.atelier-tbl{font-size:.84rem}
+.atelier-tbl th,.atelier-tbl td{padding:6px 7px}
+.atelier-tbl .semaine-cell{white-space:nowrap!important;text-align:center;font-weight:600}
+.plan th,.plan td{min-width:96px;padding:7px 8px}
+.plan-block{text-align:center;font-size:.82rem;letter-spacing:.02em}
+.acard.qr-hit{animation:qrflash 1.1s ease-in-out 3}
+@keyframes qrflash{0%,100%{box-shadow:0 0 0 0 rgba(200,16,46,0)}25%,65%{box-shadow:0 0 0 3px rgba(200,16,46,.9)}}
+@media print{
+  #printArea .plan{min-width:0;width:100%}
+  #printArea .plan th,#printArea .plan td{min-width:0;padding:4px 5px}
+  #printArea .plan-block{font-size:10px;padding:4px 5px}
+  #printArea td.bci-cell,#printArea td.of-cell,#printArea .nowrap-cell{white-space:nowrap}
+}
