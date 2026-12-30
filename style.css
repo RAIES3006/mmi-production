@@ -706,3 +706,44 @@ table.plan{table-layout:fixed;min-width:0}
 .atile.late{border-color:#dc2626}
 .atile-detail{max-width:620px}
 .atile-detail .btn{margin-bottom:10px}
+
+
+/* ========================================================================
+   V8.0 — Smart Industrial Tracking Center
+   ======================================================================== */
+.tracking-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:4px 0 16px}
+.tracking-head h2{margin:0;font-size:1.65rem;color:var(--navy)}
+.tracking-eyebrow{font-size:.68rem;letter-spacing:.16em;font-weight:800;color:var(--teal);margin:0 0 4px}
+.tracking-sync{font-size:.76rem;color:var(--muted);background:var(--card);border:1px solid var(--line);padding:8px 12px;border-radius:9px}
+.tracking-kpis{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:10px;margin-bottom:14px}
+.tracking-kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px;box-shadow:var(--shadow);min-width:0}
+.tracking-kpi b{display:block;font-size:1.65rem;font-family:var(--font-cond);line-height:1.1}
+.tracking-kpi span{display:block;color:var(--muted);font-size:.74rem;margin-top:5px}
+.tracking-kpi.red b{color:var(--red)}.tracking-kpi.green b{color:var(--ok)}.tracking-kpi.amber b{color:var(--warn)}.tracking-kpi.blue b{color:var(--info)}
+.tracking-toolbar{display:flex;gap:9px;align-items:center;margin:12px 0}
+.tracking-toolbar input{flex:1;min-width:180px}.tracking-toolbar select{width:auto;min-width:170px}
+.tracking-summary{font-size:.82rem;color:var(--muted);margin:4px 0 10px}
+.tracking-board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tracking-card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:13px;box-shadow:var(--shadow);min-width:0;cursor:pointer;transition:border-color .15s,transform .15s}
+.tracking-card:hover{border-color:var(--teal);transform:translateY(-1px)}
+.tracking-card.is-late{border-left:4px solid var(--bad)}.tracking-card.is-blocked{border-left:4px solid var(--warn)}
+.tracking-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.tracking-card h3{font-size:1rem;margin:4px 0 3px;line-height:1.25}
+.tracking-code{font-size:.73rem;color:var(--muted);font-weight:700;letter-spacing:.02em}
+.tracking-card .badge{white-space:nowrap}
+.tracking-meta{display:flex;gap:8px 16px;flex-wrap:wrap;color:var(--muted);font-size:.77rem;margin:8px 0}
+.tracking-meta b{color:var(--ink)}
+.tracking-qty{display:flex;justify-content:space-between;gap:8px;font-size:.8rem;font-weight:700;margin-top:10px}
+.tracking-progress{height:9px;background:var(--line);border-radius:8px;overflow:hidden;margin:6px 0 10px}
+.tracking-progress i{display:block;height:100%;background:var(--ok);border-radius:8px}
+.tracking-stages{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.tracking-stage{border:1px solid var(--line);border-radius:7px;padding:6px 5px;min-width:0;text-align:center}
+.tracking-stage span{display:block;font-size:.64rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tracking-stage b{display:block;font-size:.68rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tracking-stage.done{background:rgba(21,128,61,.08);border-color:rgba(21,128,61,.3)}
+.tracking-stage.running{background:rgba(3,105,161,.08);border-color:rgba(3,105,161,.3)}
+.tracking-stage.blocked{background:rgba(220,38,38,.08);border-color:rgba(220,38,38,.3)}
+.tracking-empty{grid-column:1/-1;text-align:center;padding:34px 14px;background:var(--card);border:1px dashed var(--line);border-radius:12px;color:var(--muted)}
+.tracking-footnote{font-size:.72rem;color:var(--muted);margin-top:14px}
+@media(max-width:900px){.tracking-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.tracking-board{grid-template-columns:1fr}}
+@media(max-width:560px){.tracking-head{align-items:flex-start;flex-direction:column}.tracking-sync{width:100%}.tracking-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.tracking-toolbar{align-items:stretch;flex-direction:column}.tracking-toolbar select{width:100%}.tracking-card{padding:11px}.tracking-stages{gap:3px}.tracking-stage{padding:5px 2px}}
