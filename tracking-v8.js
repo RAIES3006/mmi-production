@@ -75,9 +75,7 @@ function renderTrackingV8() {
   document.addEventListener('input',e=>{if(e.target && e.target.id==='trackingSearch') renderTrackingV8();});
   document.addEventListener('change',e=>{if(e.target && e.target.id==='trackingFilter') renderTrackingV8();});
   document.addEventListener('click',e=>{
-    if(e.target && e.target.id==='trackingRefresh'){loadData(true,true);return;}
-    const card=e.target.closest && e.target.closest('.tracking-card');
-    if(card && e.target.tagName!=='BUTTON') openFiche(card.dataset.fiche);
+    if(e.target && e.target.id==='trackingRefresh') loadData(true,true);
   });
   document.addEventListener('keydown',e=>{
     if((e.key==='Enter'||e.key===' ') && e.target && e.target.classList && e.target.classList.contains('tracking-card')){e.preventDefault();openFiche(e.target.dataset.fiche);}
