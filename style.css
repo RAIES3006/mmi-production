@@ -559,19 +559,19 @@ html[data-theme="light"] .plan-cur-col{background:rgba(8,145,178,.10)!important}
 .fgrid .fld span{color:var(--muted);font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding-top:2px}
 .fgrid .fld b{color:var(--ink);font-weight:650;text-align:right}
 .fiche-actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:16px}
-.ftimeline{display:flex;gap:0;margin:14px 0 6px;overflow-x:auto;padding-bottom:6px}
-.fstep-s{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:78px;text-align:center;position:relative}
-.fstep-s::before{content:"";position:absolute;top:15px;left:-50%;width:100%;height:3px;background:var(--line);z-index:0}
-.fstep-s:first-child::before{display:none}
-.fstep-s .dot,.fstep-s>i{
-  width:32px;height:32px;border-radius:50%;z-index:1;display:flex;align-items:center;justify-content:center;
-  background:var(--field);border:2px solid var(--line);color:var(--muted);font-style:normal;font-weight:800;font-size:.8rem;
-}
-.fstep-s.done .dot,.fstep-s.done>i{background:rgba(52,211,153,.18);border-color:var(--ok);color:var(--ok)}
-.fstep-s.current .dot,.fstep-s.current>i{background:rgba(34,211,238,.18);border-color:var(--accent);color:var(--accent);box-shadow:0 0 12px rgba(34,211,238,.5)}
-.fstep-s.blocked .dot,.fstep-s.blocked>i{background:rgba(248,113,113,.16);border-color:var(--bad);color:var(--bad)}
-.fstep-t{font-size:.74rem;color:var(--muted);font-weight:650;line-height:1.25}
-.fstep-s.done .fstep-t{color:var(--ok)} .fstep-s.current .fstep-t{color:var(--accent)} .fstep-s.blocked .fstep-t{color:var(--bad)}
+.ftimeline{display:flex;list-style:none;margin:14px 0 8px;padding:8px 2px;overflow-x:auto;gap:0}
+.ftimeline li{flex:1 0 96px;display:flex;flex-direction:column;align-items:center;text-align:center;position:relative;padding:0 5px}
+.ftimeline li::before{content:"";position:absolute;top:17px;left:-50%;width:100%;height:3px;background:var(--line);z-index:0}
+.ftimeline li:first-child::before{display:none}
+.ftimeline li.done::before{background:var(--ok)}
+.fdot{width:33px;height:33px;border-radius:50%;z-index:1;display:inline-flex;align-items:center;justify-content:center;background:var(--field);border:2px solid var(--line);color:var(--muted);font-weight:800;font-size:.85rem;font-family:var(--font-cond)}
+.ftimeline li.done .fdot{background:rgba(52,211,153,.18);border-color:var(--ok);color:var(--ok)}
+.ftimeline li.current .fdot{background:rgba(34,211,238,.18);border-color:var(--accent);color:var(--accent);box-shadow:0 0 12px rgba(34,211,238,.5)}
+.ftimeline li.blocked .fdot{background:rgba(248,113,113,.16);border-color:var(--bad);color:var(--bad)}
+.ftimeline li.skip .fdot{border-style:dashed;opacity:.65}
+.fstep-t{font-size:.82rem;font-weight:700;color:var(--ink);margin-top:8px;line-height:1.25}
+.ftimeline li.done .fstep-t{color:var(--ok)} .ftimeline li.current .fstep-t{color:var(--accent)} .ftimeline li.blocked .fstep-t{color:var(--bad)}
+.fstep-s{font-size:.72rem;color:var(--muted);line-height:1.35;margin-top:3px;font-weight:500}
 .hist,.fhisto{list-style:none;margin:8px 0;padding:0}
 .hist li,.fhisto li{display:flex;gap:11px;padding:7px 4px;border-bottom:1px solid var(--line);font-size:.88rem;align-items:baseline}
 .hdate{font-family:var(--font-cond);font-weight:700;color:var(--accent);flex:0 0 auto}
@@ -714,3 +714,30 @@ div.acard{display:flex;flex-direction:column}
   #printArea .print-head img{height:34px;width:auto}
   #printArea .print-foot{border-top:1px solid #777;margin-top:10px;padding-top:6px;font-size:9px;color:#333}
 }
+
+/* V10.1 — rangées Liste compactes, logo login XXL */
+.atelier-tbl td{vertical-align:top}
+.atelier-tbl select.js-workers{height:74px;min-width:146px;font-size:.82rem;padding:4px 6px}
+.atelier-tbl td:nth-child(4){min-width:172px}
+.atelier-tblwrap{max-height:68vh}
+.login-card .logo,.login-card .logo3{width:235px;height:auto;max-width:88%;margin:2px auto 16px}
+.login-card h1{margin-top:2px}
+
+/* V10.1 — déroulants ouvriers (details) : liste en surimpression, résumé façon champ */
+.dd{position:relative;min-width:150px}
+.dd>summary{list-style:none;cursor:pointer;background:var(--field);border:1px solid var(--line);border-radius:9px;padding:7px 26px 7px 9px;font-size:.84rem;min-height:34px;line-height:1.35;position:relative;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink)}
+.dd>summary::-webkit-details-marker{display:none}
+.dd>summary::after{content:"▾";position:absolute;right:9px;top:50%;transform:translateY(-50%);font-size:.8rem;color:var(--muted)}
+.dd[open]>summary{border-color:var(--accent)}
+.dd-list{position:absolute;left:0;top:calc(100% + 4px);z-index:90;min-width:200px;max-width:260px;max-height:224px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:var(--shadow);margin:0}
+.dd:not([open]) .dd-list{display:none!important}
+.dd-list label{display:flex;gap:7px;align-items:center;padding:4px 6px;border-radius:7px;cursor:pointer;font-size:.84rem;color:var(--ink)}
+.dd-list label:hover{background:rgba(34,211,238,.10)}
+/* V10.1 — barres Gantt pleine largeur de cellule, connectées */
+.plan .plan-block{width:100%}
+.atelier-tbl td .dd{min-width:150px}
+
+/* V10.1 — Liste atelier : largeur de contenu + défilement horizontal, actions sur une ligne */
+.atelier-tbl{width:max-content;min-width:100%}
+.atelier-actions{flex-wrap:nowrap}
+.atelier-actions .btn{white-space:nowrap}

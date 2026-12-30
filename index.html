@@ -24,18 +24,13 @@
   <form class="login-card" id="loginForm">
     <img class="logo" src="assets/logo.png" alt="MMI — Moderne Metal International, Tôlerie Industrielle">
     <h1>Plateforme de Production</h1>
-    <p class="sub">Planification &amp; suivi des ateliers — tôlerie industrielle</p>
+    
     <div id="loginDemoBanner" class="banner demo hidden" style="margin-bottom:12px">Mode démo actif (API non configurée) : données d'exemple locales. En production, renseignez <b>config.js</b> après déploiement Apps Script.</div>
     <label class="f" for="codeInput">Code d'accès</label>
     <input type="password" id="codeInput" autocomplete="current-password" placeholder="Ex. code administrateur ou code de votre atelier" required>
     <div id="loginError" class="banner err hidden" style="margin-top:12px"></div>
     <button class="btn primary big" type="submit" id="loginBtn"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-arrow"/></svg><span>Se connecter</span></button>
     <button class="btn big" type="button" id="visitBtn" style="width:100%;margin-top:10px"><svg class="ico" aria-hidden="true" focusable="false"><use href="#i-eye"/></svg><span>Entrer en visiteur (lecture seule)</span></button>
-    <p class="login-help">
-      <b>Administrateur :</b> code complet (planification, analyses, paramètres).<br>
-      <b>Chef d'atelier :</b> le code propre à votre atelier (Atelier A, B, C, Cintrage et soudure laser…), reçu du responsable production.<br>
-      <span class="muted">Sur mobile : « Ajouter à l'écran d'accueil » pour installer l'application.</span>
-    </p>
     <p id="installZone" style="text-align:center"></p>
   </form>
 </div>
@@ -107,6 +102,7 @@
               <p class="small muted" style="margin-top:10px">Articles sans tôle : <b id="nbSansTole">—</b> · Taux de livraison à temps : <b id="tauxOTD">—</b> · Retard moyen (exportés) : <b id="retardMoyen">—</b></p>
             </div>
           </div>
+          <div class="panel"><h3>Performance mensuelle — fabrication &amp; export à temps</h3><p class="small muted" style="margin-top:-6px">Taux mensuel des articles fabriqués à temps (fin de fabrication dans la semaine de fin prévue) et taux de respect des délais d’export mensuel (date d’export ≤ date exigée), calculés depuis les données réelles.</p><div id="repPerfMois"></div></div>
           <div class="panel"><h3>Tous les articles en retard — date exigée dépassée, pas encore exportés</h3>
             <div class="tblwrap"><table class="tbl" id="tblRetards"><thead><tr><th>Photo</th><th>N°OF</th><th>Article</th><th>BCI</th><th>Atelier</th><th>Date exigée</th><th>Retard</th><th>Statut</th></tr></thead><tbody></tbody></table></div>
           </div>
@@ -207,7 +203,7 @@
           <div class="panel"><h3>Anomalies détectées dans DONNE</h3>
             <p class="small muted">Photo absente ou inaccessible, quantité vide, erreurs de formule (#VALEUR!…), date d'export antérieure de plusieurs mois à la date exigée, N°OF vide ou dupliqué, ID manquant. Les colonnes A→I ne sont jamais modifiées par la plateforme : corrigez-les à la source (IMPORTRANGE).</p>
             <div id="anomaliesSummary" style="margin-bottom:12px"></div>
-            <div class="filters"><select id="anomFilter"><option value="">Toutes les anomalies</option><option value="Photo absente">Photo absente</option><option value="inaccessible">Photo inaccessible (testée)</option><option value="Qté vide">Qté vide</option><option value="Erreur">Erreur de formule</option><option value="antérieure">Dates incohérentes</option><option value="N°OF">N°OF vide / dupliqué</option></select>
+            <div class="filters"><select id="anomFilter"><option value="">Toutes les anomalies</option><option value="Non planifié">Non planifié</option><option value="Photo absente">Photo absente</option><option value="inaccessible">Photo inaccessible (testée)</option><option value="Qté vide">Qté vide</option><option value="Erreur">Erreur de formule</option><option value="antérieure">Dates incohérentes</option><option value="N°OF">N°OF vide / dupliqué</option></select>
             <button class="btn" id="testPhotosBtn">Tester l'affichage des photos (échantillon visible)</button></div>
             <div id="anomaliesList"></div>
             <div class="pager"><button class="btn" id="anomPrev">← Précédent</button><span id="anomPageInfo"></span><button class="btn" id="anomNext">Suivant →</button></div>
@@ -241,7 +237,7 @@
       </main>
     </div>
   </div>
-      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 10.0.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 10.1.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
 </div>
 
 <!-- Fiche article / modale générique -->

@@ -632,6 +632,23 @@ function renderDashboard() {
   const parMois = new Map();
   A.forEach(a => { const d = parseISO(a.dateExigee); if (d) { const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); parMois.set(k, (parMois.get(k) || 0) + 1); } });
   $('#repMois').innerHTML = barsHTML(Array.from(parMois.entries()).sort().map(([k, v]) => [k, v, v + ' art.']), '#0f766e');
+  { // V10.1 : taux mensuels fabriqués à temps + export à temps (données réelles)
+    const _perfEl = $('#repPerfMois');
+    if (_perfEl) {
+      const _mk = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+      const _semKey = a => { const t = parseWeekToken(a.semFin); return t ? ((t.year || articleRefYear(a)) + '-S' + String(t.week).padStart(2, '0')) : ''; };
+      const _fab = new Map(), _exp = new Map();
+      A.forEach(a => {
+        const df = parseISO(a.dateFin);
+        if (df) { const k = _mk(df), sk = _semKey(a), c = _fab.get(k) || { ok: 0, tot: 0 }; if (sk) { c.tot++; if (isoWeekKey(df) <= sk) c.ok++; } _fab.set(k, c); }
+        const de = parseISO(a.dateExport);
+        if (de && a.dateExigee) { const k = _mk(de), c = _exp.get(k) || { ok: 0, tot: 0 }; c.tot++; if (String(a.dateExport) <= String(a.dateExigee)) c.ok++; _exp.set(k, c); }
+      });
+      const _months = Array.from(new Set([..._fab.keys(), ..._exp.keys()])).sort().slice(-6);
+      const _prow = (k, lbl, c) => !c || !c.tot ? '' : '<div class="bar-row"><span class="blabel">' + k + ' · ' + lbl + '</span><span class="btrack"><span class="bfill" style="width:' + Math.round(c.ok / c.tot * 100) + '%"></span></span><span class="bval">' + Math.round(c.ok / c.tot * 100) + ' % <span class="muted">(' + c.ok + '/' + c.tot + ')</span></span></div>';
+      _perfEl.innerHTML = _months.length ? _months.map(k => _prow(k, 'Fabriqué à temps', _fab.get(k)) + _prow(k, 'Export à temps', _exp.get(k))).join('') : '<p class="muted">Aucune donnée de fabrication/export pour calculer les taux mensuels.</p>';
+    }
+  }
   $('#nbSansTole').textContent = A.filter(a => normText(a.tole) === 'non').length + ' article(s)';
   $('#tauxOTD').textContent = otd == null ? '—' : otd.toFixed(1) + ' % (' + exportes.filter(a => a.dateExport <= a.dateExigee).length + '/' + exportes.length + ')';
   $('#retardMoyen').textContent = retardMoyen == null ? '—' : retardMoyen + ' jours';
@@ -794,7 +811,7 @@ function renderPlanningGrid() {
       return blockHTML(a, color, seg.join(' '), label);
     }).join('');
   };
-  let html = '<table class="plan plan-weeks"><colgroup><col style="width:110px">' + weeks.map(() => '<col>').join('') + '</colgroup><thead><tr><th class="plan-at-head">Atelier</th>' + weeks.map(w => {
+  let html = '<table class="plan plan-weeks"><colgroup><col style="width:110px">' + weeks.map(() => '<col style="width:74px">').join('') /*V10.1*/ + '</colgroup><thead><tr><th class="plan-at-head">Atelier</th>' + weeks.map(w => {
     const off = weekOffsetFrom(w, cur);
     const rel = off === 0 ? 'Semaine actuelle' : ('Semaine ' + (off > 0 ? '+' + off : off));
     return '<th' + (off === 0 ? ' class="plan-cur-week"' : '') + '><span class="plan-wk-rel">' + esc(rel) + '</span><br><small>' + esc(w) + '</small></th>';
@@ -1581,10 +1598,11 @@ function renderAnalyses() {
 }
 
 /* ---------------- Anomalies & photos ---------------- */
+function isNonPlanifie(a) { return !a.atelier && ((a.statut || '') === 'Non planifié' || (a.statut || '') === ''); } // V10.1 : alertes = aussi les non planifiés
 function anomaliesList() {
   const f = ($('#anomFilter') || {}).value || '';
   return state.articles.filter(a => {
-    const texts = (a.alertes || []).join(' | ') + (state.photoInaccessible.has(a.id) ? ' Photo inaccessible' : '');
+    const texts = (a.alertes || []).join(' | ') + (state.photoInaccessible.has(a.id) ? ' Photo inaccessible' : '') + (isNonPlanifie(a) ? ' Non planifié' : ''); // V10.1
     if (!texts.trim()) return false;
     if (!f) return true;
     return normText(texts).includes(normText(f));
@@ -1594,6 +1612,7 @@ function renderAnomalies() {
   const A = state.articles;
   const count = pred => A.filter(pred).length;
   const chips = [
+    ['Non planifiés', count(isNonPlanifie)], // V10.1
     ['Photos absentes', count(a => (a.alertes || []).includes('Photo absente'))],
     ['Photos inaccessibles testées', state.photoInaccessible.size],
     ['Qté vide', count(a => (a.alertes || []).includes('Qté vide'))],
@@ -1609,7 +1628,7 @@ function renderAnomalies() {
   const page = list.slice((state.pages.anom - 1) * PAGE, state.pages.anom * PAGE);
   $('#anomPageInfo').textContent = 'Page ' + state.pages.anom + ' / ' + totalPages + ' · ' + list.length + ' article(s) avec anomalie';
   $('#anomaliesList').innerHTML = '<div class="tblwrap"><table class="tbl"><thead><tr><th>Photo</th><th>N°OF</th><th>ARTICLE</th><th>BCI</th><th>Qté</th><th>Atelier</th><th>Anomalies</th><th></th></tr></thead><tbody>' +
-    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + '</td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
+    page.map(a => '<tr><td>' + photoImgHTML(a, 'mini-photo') + '</td><td class="of-cell">' + esc(a.of || '—') + '</td><td>' + esc(a.article) + '</td><td class="bci-cell">' + esc(a.bci) + '</td><td>' + esc(a.qte) + '</td><td>' + esc(a.atelier || '—') + '</td><td>' + alertChips(a) + (isNonPlanifie(a) ? ' <span class="alertchip bad">Non planifié</span>' : '') + (state.photoInaccessible.has(a.id) ? ' <span class="alertchip">Photo inaccessible (testée)</span>' : '') + '</td><td><button class="btn" data-fiche="' + esc(a.id) + '">Fiche</button></td></tr>').join('') +
     (page.length ? '' : '<tr><td colspan="8" class="muted">Aucune anomalie pour ce filtre </td></tr>') + '</tbody></table></div>';
   wireFicheButtons($('#view-anomalies'));
   observePhotos($('#view-anomalies'));
@@ -1687,7 +1706,7 @@ function init() {
   $('#themeBtn').onclick = () => applyTheme(document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
   if (DEMO) {
     $('#loginDemoBanner').classList.remove('hidden');
-    $('.login-help').innerHTML += '<br><b style="color:#c8102e">Codes démo :</b> DEMO-ADMIN (admin) · DEMO-A / DEMO-B / DEMO-C / DEMO-LASER (chefs) · DEMO-VISITEUR (lecture seule).';
+    const _lh = $('.login-help'); if (_lh) _lh.innerHTML += '<br><b style="color:#c8102e">Codes démo :</b> DEMO-ADMIN (admin) · DEMO-A / DEMO-B / DEMO-C / DEMO-LASER (chefs) · DEMO-VISITEUR (lecture seule).';
   }
   $('#loginForm').onsubmit = ev => { ev.preventDefault(); tryLogin($('#codeInput').value); };
   $('#visitBtn').onclick = () => {
@@ -1852,6 +1871,13 @@ document.addEventListener('DOMContentLoaded', init);
       l.append(c, ' ' + o.textContent); box.append(l);
     });
     label(); d.append(s, box); sel.after(d);
+    d.addEventListener('toggle', () => { /* V10.1 : liste en surimpression (fixed), bascule vers le haut si besoin */
+      if (!d.open) { box.style.position = ''; box.style.left = ''; box.style.top = ''; box.style.bottom = ''; box.style.width = ''; return; }
+      const r = s.getBoundingClientRect();
+      box.style.position = 'fixed'; box.style.left = Math.max(8, r.left) + 'px'; box.style.width = Math.max(200, r.width) + 'px'; box.style.margin = '0';
+      if (innerHeight - r.bottom > 250) { box.style.top = (r.bottom + 4) + 'px'; box.style.bottom = ''; }
+      else { box.style.bottom = (innerHeight - r.top + 4) + 'px'; box.style.top = ''; }
+    });
   }
   function laser(sel) {
     let n = sel.nextElementSibling;
@@ -1863,6 +1889,7 @@ document.addEventListener('DOMContentLoaded', init);
   }
   new MutationObserver(enhance).observe(document.body, { childList: true, subtree: true });
   enhance();
+  document.addEventListener('scroll', e => { if (e.target && e.target.closest && e.target.closest('.dd-list')) return; document.querySelectorAll('details.dd[open]').forEach(x => x.open = false); }, true); /* V10.1 */
 })();
 
 /* ---- v7.2 : planning par atelier, impression ---- */
