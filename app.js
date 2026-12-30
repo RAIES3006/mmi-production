@@ -351,7 +351,7 @@ async function demoDispatch(action, payload) {
   if (!profile) return { ok: false, error: 'Code invalide (démo)' };
   if (action === 'getData') {
     let arts = demoState.articles.filter(a => String(a.of || '').trim() !== '').map(a => demoStrip(a, profile));
-    if (profile.role === 'atelier') arts = arts.filter(a => a.atelier === profile.atelier);
+    if (profile.role === 'atelier') arts = arts.filter(a => a.atelier === profile.atelier || a.laser === 'Oui' || a.cintrage === 'Oui' || isLaserAtelier(a.atelier)); // V10.2 : le chef (C/laser) reçoit aussi les opérations des autres ateliers
     return { ok: true, profile, articles: arts, totalSansFiltre: demoState.articles.length, ateliers: state.ateliers, workers: profile.role === 'visiteur' ? {} : state.workers, serverTime: new Date().toISOString(), importDetected: true, newHeadersReady: true };
   }
   if (action === 'photo') {
@@ -900,6 +900,7 @@ function workersForAtelier(atelier, kind) {
   const out = [];
   const det = state.workersDetail && state.workersDetail[kind === 'soudeurs' ? 'soudeurs' : 'assembleurs'];
   const mine = (det && det[atelier] && det[atelier].length) ? det[atelier] : ((state.workers && state.workers[atelier]) || []);
+  if (atelier === '__LASER_OP__' && !mine.length && det) { /* V10.2 : vue opération laser = tous les ouvriers */ const _all = []; Object.keys(det).forEach(g => (det[g] || []).forEach(n => _all.push({ name: n, groupe: g }))); if (_all.length) return _all.concat([{ name: 'TOLE', groupe: 'Intervenant' }, { name: 'LASER', groupe: 'Intervenant' }]); }
   out.push(...mine.map(n => ({ name: n, groupe: atelier })));
   state.ateliers.forEach(at => { if (at !== atelier) out.push({ name: at, groupe: 'Intervenant (autre atelier)' }); });
   out.push({ name: 'TOLE', groupe: 'Intervenant' }, { name: 'LASER', groupe: 'Intervenant' });
@@ -1051,8 +1052,8 @@ function atelierEditFieldsHTML(a) {
   return laserCardBlockHTML(a) +
     '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
-    '<label class="f">Assembleurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
-    '<label class="f">Soudeurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'soudeurs', state.atelierCourant) +
+    '<label class="f">Assembleurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'assembleurs', a.atelier || state.atelierCourant) /* V10.2 : ouvriers de l'atelier de l'article (vue laser incluse) */ +
+    '<label class="f">Soudeurs — choisir dans la liste (feuille OUVRIERS)</label>' + chipsHTML(a, 'soudeurs', a.atelier || state.atelierCourant) /* V10.2 */ +
     '<label class="f">Quantité fabriquée</label><input type="number" class="js-qtefab" min="0" step="1" value="' + esc(a.qteFabriquee != null && a.qteFabriquee !== '' ? a.qteFabriquee : '') + '" placeholder="Sortie partielle possible">' +
     '<label class="f">Remarques</label><textarea class="js-remarques" placeholder="Remarques de l&#39;atelier…">' + esc(a.remarques || '') + '</textarea>' +
     (a.dateDebut || a.dateFin || a.dateSortie ? '<p class="small muted">Début : ' + fmtFR(a.dateDebut) + ' · Fin : ' + fmtFR(a.dateFin) + ' · Sortie : ' + fmtFR(a.dateSortie) + '</p>' : '') +
@@ -1132,8 +1133,8 @@ function atelierCardHTML(a) {
     laserCardBlockHTML(a) +
     '<label class="f">Soudure</label><select class="js-soudure">' + SOUDURE_LIST.map(s => '<option ' + (a.soudure === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
     '<label class="f">Dressage</label><select class="js-dressage">' + DRESSAGE_LIST.map(s => '<option ' + (a.dressage === s ? 'selected' : '') + '>' + s + '</option>').join('') + '</select>' +
-    '<label class="f">Assembleurs — liste déroulante (feuille OUVRIERS)</label>' + chipsHTML(a, 'assembleurs', state.atelierCourant) +
-    '<label class="f">Soudeurs — liste déroulante (feuille OUVRIERS)</label>' + chipsHTML(a, 'soudeurs', state.atelierCourant) +
+    '<label class="f">Assembleurs — liste déroulante (feuille OUVRIERS)</label>' + chipsHTML(a, 'assembleurs', a.atelier || state.atelierCourant) /* V10.2 : ouvriers de l'atelier de l'article (vue laser incluse) */ +
+    '<label class="f">Soudeurs — liste déroulante (feuille OUVRIERS)</label>' + chipsHTML(a, 'soudeurs', a.atelier || state.atelierCourant) /* V10.2 */ +
     '<label class="f">Quantité fabriquée</label><input type="number" class="js-qtefab" min="0" step="1" value="' + esc(a.qteFabriquee != null && a.qteFabriquee !== '' ? a.qteFabriquee : '') + '" placeholder="Sortie partielle possible">' +
     '<label class="f">Remarques</label><textarea class="js-remarques" placeholder="Remarques de l&#39;atelier…">' + esc(a.remarques || '') + '</textarea>' +
     (a.dateDebut || a.dateFin || a.dateSortie ? '<p class="small muted">Début : ' + fmtFR(a.dateDebut) + ' · Fin : ' + fmtFR(a.dateFin) + ' · Sortie : ' + fmtFR(a.dateSortie) + '</p>' : '') +

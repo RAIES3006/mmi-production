@@ -125,12 +125,8 @@
             <div class="laser-box"><div class="laser-title">Cintrage</div><div class="rowflex"><select id="planCintrage" aria-label="Cintrage"><option value="Non">NON</option><option value="Oui">OUI</option></select><input type="week" id="planCinDebut" aria-label="Semaine début cintrage"><input type="week" id="planCinFin" aria-label="Semaine fin cintrage"></div></div>
             <div id="laserPlanBox" class="laser-box">
               <div class="laser-title">Soudure laser</div>
-              <div class="rowflex">
-                <div><label class="f">Soudure laser ?</label><select id="planLaserSelect"><option value="Non">NON</option><option value="Oui">OUI</option></select></div>
-                <div id="laserWeeksBox" class="hidden" style="flex:1 1 320px"><label class="f">Semaines laser prévues (sinon = semaines de l'atelier)</label>
-                  <div class="rowflex"><input type="week" id="planLaserDebut" aria-label="Semaine début laser"><input type="week" id="planLaserFin" aria-label="Semaine fin laser"></div></div>
-              </div>
-              
+              <div class="rowflex"><select id="planLaserSelect" aria-label="Soudure laser ?"><option value="Non">NON</option><option value="Oui">OUI</option></select><div id="laserWeeksBox" class="laser-weeks hidden"><input type="week" id="planLaserDebut" aria-label="Semaine début laser"><input type="week" id="planLaserFin" aria-label="Semaine fin laser"></div></div>
+              <div class="small muted" style="margin-top:6px">Semaines laser prévues (sinon = semaines de l'atelier).</div>
             </div>
             <p class="small muted">Alerte automatique si un article est planifié sans tôle ou si la semaine de fin prévue dépasse sa date exigée d'expédition.</p>
             <div id="planList"></div>
@@ -237,7 +233,7 @@
       </main>
     </div>
   </div>
-      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 10.1.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
+      <footer class="appfoot">MMI — Moderne Métal International · Tôlerie Industrielle · Données : Google Sheet « Planning de production MMI », feuille DONNE (source unique).<br>Version 10.2.0 — Clé d’identification : N°OF · PWA installable, PC / tablette / téléphone · Impression A4 optimisée. <button type="button" class="btn sm" id="forceUpdateBtn" title="Vider le cache local et recharger la dernière version publiée">Forcer la mise à jour</button></footer>
 </div>
 
 <!-- Fiche article / modale générique -->

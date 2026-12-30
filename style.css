@@ -741,3 +741,12 @@ div.acard{display:flex;flex-direction:column}
 .atelier-tbl{width:max-content;min-width:100%}
 .atelier-actions{flex-wrap:nowrap}
 .atelier-actions .btn{white-space:nowrap}
+
+/* V10.2 — boîtes d'opérations pleine largeur ; semaines laser regroupées avec Soudure laser */
+.laser-box{width:100%}
+.laser-weeks{display:contents} /* V10.2 : les semaines laser sont des items directs de la rangée (comme Cintrage) */
+
+/* V10.2 — étiquettes de formulaires jamais rognées dans les cartes */
+label.f{line-height:1.4}
+.acard .body>*{flex-shrink:0}
+.atile-detail label.f{margin-top:6px}
