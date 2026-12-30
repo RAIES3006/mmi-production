@@ -15,6 +15,8 @@ window.MMI_CONFIG = {
   APP_NAME: "MMI Production",
   COMPANY: "Moderne Métal International",
   SUBTITLE: "Tôlerie Industrielle — Planification & suivi de production",
+  // URL publique de cette web app : base des QR codes imprimés (lien direct ?of=…)
+  APP_URL: "https://raies3006.github.io/mmi-production/",
   SHEET_NAME: "DONNE",
   REFRESH_SECONDS: 300
 };
