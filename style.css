@@ -779,3 +779,7 @@ label.f{line-height:1.4}
   .acard .body:not(.m-more)>:is(label,select,textarea,input,details,.chips[data-field]),.acard .body:not(.m-more) .js-save{display:none}
   .acard .body:not(.m-more)>.kv~:is(div):not(.actions):not(.progress){display:none}
 }
+/* Article d'un autre atelier (vue cintrage/laser) : suivi cintrage/laser seulement */
+.acard.ops-only .body>:is(label,select,textarea,input,details,.chips[data-field]),.acard.ops-only .actions>:not(.js-save),.acard.ops-only .m-more-btn{display:none!important}
+.acard.ops-only .body .laser-box{display:block!important}
+.acard.ops-only .body .js-save{display:inline-flex!important}

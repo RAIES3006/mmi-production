@@ -1001,17 +1001,18 @@ function renderAtelier() {
   const prioRank = p => ({ 'Urgente': 0, 'Haute': 1, 'Normale': 2, 'Basse': 3 }[p] ?? 2);
   const sort = ($('#atelierSort') || {}).value || 'exigee';
   list.sort((x, y) => sort === 'prio' ? prioRank(x.priorite) - prioRank(y.priorite) : sort === 'article' ? normText(x.article).localeCompare(normText(y.article)) : (x.dateExigee || '9999').localeCompare(y.dateExigee || '9999'));
-  const pageSize = state.atelierView === 'list' ? 25 : 24; // v7.11 : 24 tuiles icônes par page
+  const _view = (state.atelierCourant === '__LASER_OP__' && state.profile && state.profile.role === 'atelier') ? 'grid' : state.atelierView;
+  const pageSize = _view === 'list' ? 25 : 24; // v7.11 : 24 tuiles icônes par page
   const totalPages = Math.max(1, Math.ceil(list.length / pageSize));
   state.pages.atelier = Math.min(state.pages.atelier, totalPages);
   const page = list.slice((state.pages.atelier - 1) * pageSize, state.pages.atelier * pageSize);
   $('#atelierPageInfo').textContent = 'Page ' + state.pages.atelier + ' / ' + totalPages + ' · ' + list.length + ' article(s)';
   const gridBtn = $('#viewGridBtn'), listBtn = $('#viewListBtn');
-  if (gridBtn) { gridBtn.classList.toggle('active', state.atelierView !== 'list'); gridBtn.onclick = () => { state.atelierView = 'grid'; try { localStorage.setItem('mmiAtelierView2', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
-  if (listBtn) { listBtn.classList.toggle('active', state.atelierView === 'list'); listBtn.onclick = () => { state.atelierView = 'list'; try { localStorage.setItem('mmiAtelierView2', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (gridBtn) { gridBtn.classList.toggle('active', _view !== 'list'); gridBtn.onclick = () => { _view = 'grid'; try { localStorage.setItem('mmiAtelierView2', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (listBtn) { listBtn.classList.toggle('active', _view === 'list'); listBtn.onclick = () => { _view = 'list'; try { localStorage.setItem('mmiAtelierView2', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
   const cont = $('#atelierCards');
-  cont.className = state.atelierView === 'list' ? 'atelier-table-mode' : 'cards grid-mode';
-  if (state.atelierView === 'list') {
+  cont.className = _view === 'list' ? 'atelier-table-mode' : 'cards grid-mode';
+  if (_view === 'list') {
     cont.innerHTML = page.length
       ? '<div class="tblwrap atelier-tblwrap"><table class="tbl atelier-tbl"><thead><tr><th>Photo</th><th>BCI-Destination</th><th>N°OF</th><th>AFFAIRE</th><th>Qté</th><th>Couleur / traitement</th><th>N°Semaine début prod</th><th>N°Semaine fin prod</th><th>Soudure</th><th>Nom des assembleurs</th><th>Nom des soudeurs</th><th>Dressage</th><th>Date d\'entrée réel</th><th>Date de sortie réel</th><th>Fabrication terminée</th><th>Présence de tôle</th><th>Statut</th><th>Qté fabriquée</th><th>Remarques</th><th>Actions</th></tr></thead><tbody>' + page.map(atelierRowHTML).join('') + '</tbody></table></div>'
       : '<div class="panel muted">Aucun article dans cet onglet pour le moment.</div>';
@@ -1155,6 +1156,7 @@ function readCardFields(card) {
     'Qté fabriquée': card.querySelector('.js-qtefab').value === '' ? '' : Number(card.querySelector('.js-qtefab').value),
     'Remarques': card.querySelector('.js-remarques').value.trim()
   };
+  if (card.classList.contains('ops-only')) Object.keys(f).forEach(k => delete f[k]);
   card.querySelectorAll('[data-op]').forEach(el => {
     const o = OPS[el.dataset.op], j = +el.dataset.j;
     f[o.f[j]] = (j === 1 || j === 2) ? weekInputToStored(el.value) : el.value;
@@ -1180,6 +1182,8 @@ async function saveArticle(id, fields, label, motif) {
 function wireAtelierCards() {
   $$('#atelierCards .acard').forEach(card => {
     const id = card.dataset.card;
+    const art = state.articles.find(x => x.id === id);
+    card.classList.toggle('ops-only', !!(art && state.profile && state.profile.role === 'atelier' && art.atelier !== state.profile.atelier));
     card.querySelectorAll('.js-soudure,.js-dressage').forEach(sel => { const paint = () => { sel.classList.remove('st-ok','st-warn','st-bad'); if (sel.value === 'Terminé') sel.classList.add('st-ok'); else if (sel.value === 'Bloqué') sel.classList.add('st-bad'); else if (sel.value === 'En cours') sel.classList.add('st-warn'); }; paint(); sel.onchange = paint; });
     card.querySelectorAll('.js-chip').forEach(ch => ch.onclick = () => ch.classList.toggle('on'));
     const ph = card.querySelector('img.js-photo'); if (ph) ph.onclick = () => { const a = state.articles.find(x => x.id === id); if (a) openLightbox(a); };
