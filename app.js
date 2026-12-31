@@ -1008,8 +1008,8 @@ function renderAtelier() {
   const page = list.slice((state.pages.atelier - 1) * pageSize, state.pages.atelier * pageSize);
   $('#atelierPageInfo').textContent = 'Page ' + state.pages.atelier + ' / ' + totalPages + ' · ' + list.length + ' article(s)';
   const gridBtn = $('#viewGridBtn'), listBtn = $('#viewListBtn');
-  if (gridBtn) { gridBtn.classList.toggle('active', _view !== 'list'); gridBtn.onclick = () => { _view = 'grid'; try { localStorage.setItem('mmiAtelierView2', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
-  if (listBtn) { listBtn.classList.toggle('active', _view === 'list'); listBtn.onclick = () => { _view = 'list'; try { localStorage.setItem('mmiAtelierView2', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (gridBtn) { gridBtn.classList.toggle('active', _view !== 'list'); gridBtn.onclick = () => { state.atelierView = 'grid'; try { localStorage.setItem('mmiAtelierView2', 'grid'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
+  if (listBtn) { listBtn.classList.toggle('active', _view === 'list'); listBtn.onclick = () => { state.atelierView = 'list'; try { localStorage.setItem('mmiAtelierView2', 'list'); } catch (e) {} state.pages.atelier = 1; renderAtelier(); }; }
   const cont = $('#atelierCards');
   cont.className = _view === 'list' ? 'atelier-table-mode' : 'cards grid-mode';
   if (_view === 'list') {
